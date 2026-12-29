@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>غرزة</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&family=Chakra+Petch:wght@700&display=swap">
+<style>
+:root { --bg:#090B10; --card:rgba(17,22,34,.8); --boost:#FF4D00; --gold:#FFB800; --text:#F8FAFC; --muted:#94A3B8; }
+body { margin:0; overflow:hidden; background:var(--bg); color:var(--text); font-family:Cairo,system-ui,sans-serif; }
+.card { position:fixed; background:var(--card); border:1px solid #1A2234; border-radius:12px; padding:10px 16px; backdrop-filter:blur(8px); pointer-events:none; }
+.num { font-family:'Chakra Petch',monospace; font-variant-numeric:tabular-nums; }
+#speedo { right:16px; bottom:16px; min-width:200px; text-align:center; }
+#speed { font-size:64px; line-height:1; display:block; }
+#gear { display:inline-block; margin-top:6px; padding:1px 12px; border-radius:6px; background:#1A2234; font-weight:700; }
+#gear[data-state=DRIFT], #gear[data-state=HANDBRAKE] { background:var(--boost); color:var(--bg); }
+.track { height:6px; background:#1A2234; border-radius:3px; margin-top:8px; overflow:hidden; }
+#rpm, #bar { height:100%; width:0; background:var(--boost); }
+#bar { background:var(--gold); }
+#score { left:16px; top:16px; min-width:170px; }
+#coins { font-size:32px; color:var(--gold); }
+#combo { color:var(--gold); font-size:20px; margin-inline-start:8px; }
+#signals { position:fixed; top:14px; left:50%; transform:translateX(-50%); display:flex; gap:56px; font-size:34px; color:#1A2234; }
+#signals .on { color:#10B981; text-shadow:0 0 12px #10B981; }
+#car-picker { position:fixed; top:16px; right:16px; padding:7px 10px; border-radius:8px; background:var(--card); color:var(--text); border:1px solid #1A2234; font:inherit; }
+#help { left:16px; bottom:28px; width:215px; font-size:13px; pointer-events:auto; }
+#help summary { cursor:pointer; font-weight:700; color:var(--boost); }
+#help div { display:flex; justify-content:space-between; margin-top:4px; }
+kbd { min-width:52px; text-align:center; border-radius:5px; background:#1A2234; color:var(--gold); font-weight:700; }
+small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
+#buttons { position:fixed; top:16px; right:240px; display:flex; gap:8px; }
+#buttons button { padding:7px 12px; border-radius:8px; border:1px solid #1A2234; background:var(--card); color:var(--text); cursor:pointer; font:inherit; }
+#status { position:fixed; top:56px; width:100%; text-align:center; color:var(--gold); font-weight:900; pointer-events:none; }
+</style>
+</head>
+<body>
+<div class="card" id="score">الكوينز<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi></small></div>
+<div id="signals" dir="ltr"><span id="sig-left">◀</span><span id="sig-right">▶</span></div>
+<div id="buttons"><button id="mute">🔊</button><button id="restart">↻ R</button></div>
+<div id="status"></div>
+<select id="car-picker" dir="ltr"></select>
+<div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/س</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div></div>
+<details class="card" id="help" open><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>بنزين</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>هاندبريك</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>فلاشر</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>كلاكس</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
+<small dir="ltr">3D car models by vinish.dev, CC BY 4.0</small>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

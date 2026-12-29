@@ -1,0 +1,135 @@
+import * as THREE from 'three';
+import { makeCar } from './carModel';
+import { createInteriorMaterial } from './interiorMaterial';
+import { ROAD_HALF } from '../game/traffic';
+
+const SPAN = 600, OPPOSITE = 24; // مركز الاتجاه الراجع (+X = شمال الشاشة)
+const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 60;
+const std = (color: number, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+export function createWorld(scene: THREE.Scene) {
+  const scroll: { o: THREE.Object3D; z: number }[] = [];
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const box = (p: THREE.Object3D, w: number, h: number, l: number, m: THREE.Material, x: number, y: number, z = 0) => {
+    const mesh = new THREE.Mesh(unit, m);
+    mesh.scale.set(w, h, l);
+    mesh.position.set(x, y, z);
+    p.add(mesh);
+    return mesh;
+  };
+  const move = (z: number) => {
+    const g = new THREE.Group();
+    scene.add(g);
+    scroll.push({ o: g, z });
+    return g;
+  };
+  const concrete = std(0xb9b2a6), steel = std(0x8d949f, 0.35, 1), white = std(0xe8e4da), band = std(0x1b2b3d, 0.15, 0.8);
+
+  // الاتجاه الراجع وحاجز خرساني على ناحيته
+  box(scene, ROAD_HALF * 2 + 1.6, 0.1, 700, std(0x2c2e34, 0.9), OPPOSITE, -0.05, 250);
+  box(scene, 0.5, 0.8, 700, concrete, OPPOSITE - ROAD_HALF - 1.2, 0.4, 250);
+  const paint = new THREE.MeshBasicMaterial({ color: 0xd8d8d8 });
+  for (let i = 0; i < 60; i++) {
+    const g = move(i * 10);
+    for (const x of [-3.6, 0, 3.6]) box(g, 0.14, 0.02, 4, paint, OPPOSITE + x, 0.01);
+  }
+
+  // مباني على مجموعات، وبينها صحراء مفتوحة
+  const tower = (x: number, z: number, w: number, h: number) => {
+    const size = new THREE.Vector3(w, h, w);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), createInteriorMaterial(size));
+    const g = move(z);
+    mesh.position.set(x, h / 2, 0);
+    g.add(mesh);
+    box(g, w * 0.55, 3, w * 0.55, steel, x, h + 1.5);
+    box(g, 0.15, 6, 0.15, steel, x, h + 6);
+  };
+  const glassGeo = new THREE.CylinderGeometry(4, 5, 34, 24);
+  for (const [z, side] of [[60, -1], [240, 1], [420, -1]] as const) {
+    const x = side < 0 ? -28 : 44;
+    tower(x, z, 9, 24);
+    tower(x + side * 14, z + 22, 12, 36);
+    const g = move(z + 44);
+    const cyl = new THREE.Mesh(glassGeo, std(0x6fa3c7, 0.08, 0.9));
+    cyl.position.set(x + side * 4, 17, 0);
+    g.add(cyl);
+    for (let y = 4; y < 34; y += 4) box(g, 9.6, 0.15, 9.6, steel, x + side * 4, y);
+    const low = move(z + 85);
+    box(low, 12, 5, 20, white, x + side * 2, 2.5);
+    for (const y of [1.6, 3.6]) box(low, 12.2, 0.8, 18, band, x + side * 2, y);
+  }
+
+  // لوحات إرشادية علوية فوق اتجاهك
+  ['وسط المدينة ٥ كم', 'المطار ١٢ كم'].forEach((text, i) => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const d = c.getContext('2d')!;
+    d.fillStyle = '#0b5d3b';
+    d.fillRect(0, 0, 512, 128);
+    d.fillStyle = '#fff';
+    d.font = 'bold 56px system-ui';
+    d.textAlign = 'center';
+    d.textBaseline = 'middle';
+    d.direction = 'rtl';
+    d.fillText(text, 256, 68);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const g = move(170 + i * 300);
+    for (const x of [-ROAD_HALF - 1.2, ROAD_HALF + 1.2]) box(g, 0.35, 7.5, 0.35, steel, x, 3.75);
+    box(g, ROAD_HALF * 2 + 2.6, 0.35, 0.35, steel, 0, 7.5);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ map }));
+    sign.position.set(0, 6.4, -0.2);
+    sign.rotation.y = Math.PI;
+    g.add(sign);
+  });
+
+  const bridge = move(330);
+  for (const x of [-11, 11, 33]) box(bridge, 1.4, 8, 2, concrete, x, 4);
+  box(bridge, 47, 1.2, 6, concrete, 11, 8.6);
+  box(bridge, 47, 0.9, 0.25, steel, 11, 9.6, -2.9);
+  for (const side of [-1, 1]) box(scene, 0.35, 0.18, 700, white, side * (ROAD_HALF + 0.65), 0.07, 250);
+
+  const oncoming = Array.from({ length: 7 }, (_, i) => {
+    const rig = makeCar([0xe9e9ee, 0x3f7fd6, 0x8b919c, 0xd64545][i % 4]);
+    rig.car.rotation.y = Math.PI;
+    scene.add(rig.car);
+    return { rig, x: OPPOSITE + [-5.4, -1.8, 1.8, 5.4][i % 4], z: i * 70, speed: 22 + (i % 3) * 6 };
+  });
+
+  // رمل بيزحف مع الريح (كله على كارت الشاشة)
+  const pos = new Float32Array(900 * 3);
+  for (let i = 0; i < pos.length; i += 3) pos.set([Math.random() * 30, Math.random() ** 3 * 0.8, Math.random() * 100], i);
+  const uniforms = { wind: { value: 0 }, travel: { value: 0 } };
+  const sand = new THREE.Points(
+    new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3)),
+    new THREE.ShaderMaterial({
+      uniforms, transparent: true, depthWrite: false,
+      vertexShader: `uniform float wind, travel;
+        void main() {
+          vec3 p = position;
+          p.x = mod(p.x + wind, 30.0) - 22.0;
+          p.z = mod(p.z - travel, 100.0) - 8.0;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(60.0 / -mv.z, 1.0, 6.0);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `void main() {
+          float a = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
+          gl_FragColor = vec4(0.85, 0.68, 0.45, a * 0.35);
+        }`,
+    }),
+  );
+  sand.frustumCulled = false;
+  scene.add(sand);
+
+  return (playerZ: number, dt: number) => {
+    for (const s of scroll) s.o.position.z = wrap(s.z - playerZ);
+    for (const c of oncoming) {
+      c.z -= c.speed * dt;
+      c.rig.car.position.set(c.x, 0, wrap(c.z - playerZ));
+    }
+    uniforms.wind.value = (uniforms.wind.value + dt * 2.5) % 30;
+    uniforms.travel.value = playerZ % 100;
+  };
+}

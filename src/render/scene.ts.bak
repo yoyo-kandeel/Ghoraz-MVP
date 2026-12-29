@@ -1,0 +1,57 @@
+import * as THREE from 'three';
+import type { Simulation } from '../game/simulation';
+import { CAR_L, CAR_W, ROAD_HALF } from '../game/traffic';
+import { HIGHWAY_DEFAULTS } from '../game/constants';
+
+export function createScene() {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x151a24);
+  scene.fog = new THREE.Fog(0x151a24, 80, 260);
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 400);
+  const resize = () => {
+    renderer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  };
+  addEventListener('resize', resize);
+  resize();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x333344, 2));
+
+  const box = (w: number, h: number, l: number, color: number) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), new THREE.MeshLambertMaterial({ color }));
+    scene.add(m);
+    return m;
+  };
+  box(ROAD_HALF * 2 + 1, 0.1, 600, 0x3a3d44).position.set(0, -0.05, 200);
+  const dashes: THREE.Mesh[] = [];
+  for (let lane = 1; lane < HIGHWAY_DEFAULTS.laneCount; lane++) {
+    for (let i = 0; i < 30; i++) {
+      const d = box(0.15, 0.02, 4, 0xcccccc);
+      d.position.x = -ROAD_HALF + lane * HIGHWAY_DEFAULTS.laneWidthMeters;
+      d.userData.z = i * 10;
+      dashes.push(d);
+    }
+  }
+  const player = box(CAR_W, 1.2, CAR_L, 0xf2b705);
+  const traffic: THREE.Mesh[] = [];
+
+  return function render(sim: Simulation, alpha: number) {
+    const a = sim.previous, b = sim.player;
+    const lerp = (p: number, q: number) => p + (q - p) * alpha;
+    const z = lerp(a.z, b.z), x = lerp(a.x, b.x);
+    // Floating origin: اللاعب دايماً عند z = 0 في الرسم
+    player.position.set(x, 0.6, 0);
+    player.rotation.y = lerp(a.yaw, b.yaw);
+    sim.traffic.cars.forEach((c, i) => {
+      const m = (traffic[i] ??= box(CAR_W, 1.2, CAR_L, 0x8b919c));
+      m.position.set(c.x, 0.6, c.z - z);
+    });
+    for (const d of dashes) d.position.z = ((((d.userData.z - z) % 300) + 300) % 300) - 30;
+    camera.position.set(x * 0.7, 4.2, -9);
+    camera.lookAt(x * 0.85, 1, 10);
+    renderer.render(scene, camera);
+  };
+}

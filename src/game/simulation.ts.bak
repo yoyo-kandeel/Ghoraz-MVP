@@ -1,0 +1,41 @@
+import {
+  applyCollisionImpact, createInitialCarState, stepArcadeCarPhysics,
+  type ArcadeCarState, type CarInputState,
+} from './arcadeCarController';
+import { NearMissTracker } from './nearMissTracker';
+import { CAR_W, ROAD_HALF, createTraffic, stepTraffic } from './traffic';
+
+const MAX_YAW = 0.4;
+
+/** المحاكاة كلها هنا: بدون Three.js وبدون DOM */
+export class Simulation {
+  player: ArcadeCarState = createInitialCarState(1.8, 0, 0);
+  previous = this.player;
+  traffic = createTraffic();
+  readonly tracker = new NearMissTracker();
+
+  step(input: CarInputState, dt: number): void {
+    this.previous = this.player;
+    let next = stepArcadeCarPhysics(this.player, input, dt);
+
+    // طريق سريع: نحدد زاوية العربية ونرجعها للاستقامة لو مفيش توجيه
+    let yaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, next.yaw));
+    if (input.steer === 0 && !input.handbrake) yaw *= Math.exp(-3 * dt);
+    if (yaw !== next.yaw) next = { ...next, yaw };
+
+    const limit = ROAD_HALF - CAR_W / 2;
+    if (Math.abs(next.x) > limit) next = { ...next, x: Math.sign(next.x) * limit, vx: 0 };
+
+    this.tracker.update(dt, next.speedKmh);
+    const { samples, collidedWith } = stepTraffic(this.traffic, this.previous, next, dt);
+    this.tracker.evaluateTrafficSamples(samples, next.speedKmh);
+
+    if (collidedWith) {
+      // استجابة مؤقتة لحد ما ندخل Rapier: تبطئة وإزاحة جانبية
+      next = applyCollisionImpact(next);
+      const side = Math.sign(next.x - collidedWith.x) || 1;
+      next = { ...next, x: Math.max(-limit, Math.min(limit, collidedWith.x + side * (CAR_W + 0.1))) };
+    }
+    this.player = next;
+  }
+}

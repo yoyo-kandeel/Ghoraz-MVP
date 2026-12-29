@@ -1,0 +1,81 @@
+import { HIGHWAY_DEFAULTS } from './constants';
+import type { TrafficVehicleSample } from './nearMissTracker';
+
+export const CAR_W = 1.9;
+export const CAR_L = 4.4;
+const { laneWidthMeters: LANE, laneCount: LANES } = HIGHWAY_DEFAULTS;
+export const ROAD_HALF = (LANE * LANES) / 2;
+const laneX = (i: number) => -ROAD_HALF + LANE * (i + 0.5);
+/** سرعة ثابتة لكل حارة (م/ث) عشان عربيات المرور ما تدخلش في بعض */
+const laneSpeed = (i: number) => (80 + i * 12) / 3.6;
+
+export interface Pose { x: number; z: number; yaw: number }
+export interface TrafficCar {
+  id: string; lane: number; x: number; z: number;
+  armed: boolean;   // كانت قدام اللاعب بالكامل
+  minGap: number;   // أقل مسافة جانبية أثناء التجاور
+  hit: boolean;
+}
+export interface TrafficState { cars: TrafficCar[]; nextId: number }
+
+const spawn = (s: TrafficState, lane: number, z: number): TrafficCar =>
+  ({ id: `t${s.nextId++}`, lane, x: laneX(lane), z, armed: false, minGap: Infinity, hit: false });
+
+export function createTraffic(): TrafficState {
+  const s: TrafficState = { cars: [], nextId: 0 };
+  for (let i = 0; i < 14; i++) s.cars.push(spawn(s, i % LANES, 35 + i * 22));
+  return s;
+}
+
+/** يحرك المرور ويقارن الحالة قبل/بعد الخطوة. يعدّل traffic في مكانه. */
+export function stepTraffic(traffic: TrafficState, prev: Pose, next: Pose, dt: number) {
+  const samples: TrafficVehicleSample[] = [];
+  let collidedWith: TrafficCar | null = null;
+  // أبعاد صندوق اللاعب على محوري الطريق بعد دورانه
+  const c = Math.abs(Math.cos(next.yaw)), sn = Math.abs(Math.sin(next.yaw));
+  const halfX = (c * CAR_W + sn * CAR_L) / 2 + CAR_W / 2;
+  const halfZ = (c * CAR_L + sn * CAR_W) / 2 + CAR_L / 2;
+
+  traffic.cars.forEach((car, i) => {
+    const dz0 = car.z - prev.z;
+    car.z += laneSpeed(car.lane) * dt;
+    const dz1 = car.z - next.z;
+    const dx0 = car.x - prev.x, dx1 = car.x - next.x;
+
+    // الجزء من الخطوة (t من 0 إلى 1) اللي العربيتين فيه متجاورين طولياً
+    let t0 = 0, t1 = 1;
+    if (dz1 !== dz0) {
+      const a = (halfZ - dz0) / (dz1 - dz0), b = (-halfZ - dz0) / (dz1 - dz0);
+      t0 = Math.max(0, Math.min(a, b));
+      t1 = Math.min(1, Math.max(a, b));
+    } else if (Math.abs(dz0) > halfZ) t1 = -1;
+
+    if (t0 <= t1) {
+      const xa = dx0 + (dx1 - dx0) * t0, xb = dx0 + (dx1 - dx0) * t1;
+      const centers = xa * xb <= 0 ? 0 : Math.min(Math.abs(xa), Math.abs(xb));
+      car.minGap = Math.min(car.minGap, Math.max(0, centers - halfX));
+      if (!car.hit && centers < halfX) {
+        car.hit = true;
+        collidedWith = car;
+        samples.push({ id: car.id, lateralGapMeters: 0, isPassComplete: false, collided: true });
+      }
+    }
+
+    if (dz1 > halfZ) {            // قدامنا بالكامل: جاهزة لتعدية جديدة
+      car.armed = true;
+      car.minGap = Infinity;
+    } else if (dz1 < -halfZ && car.armed) {   // بقت ورانا بالكامل
+      car.armed = false;
+      if (!car.hit) samples.push({ id: car.id, lateralGapMeters: car.minGap, isPassComplete: true, collided: false });
+    }
+
+    // إعادة تدوير العربيات البعيدة بـ id جديد
+    if (dz1 < -40) {
+      const front = Math.max(next.z + 250, ...traffic.cars.filter(o => o.lane === car.lane).map(o => o.z));
+      traffic.cars[i] = spawn(traffic, car.lane, front + 40 + (traffic.nextId % 5) * 9);
+    } else if (dz1 > 450 && Math.abs(car.x - next.x) > CAR_W) {
+      traffic.cars[i] = spawn(traffic, car.lane, next.z - 35);
+    }
+  });
+  return { samples, collidedWith: collidedWith as TrafficCar | null };
+}

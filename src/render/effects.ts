@@ -4,7 +4,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 const speedBlur = {
   uniforms: { tDiffuse: { value: null }, strength: { value: 0 } },
@@ -20,42 +19,13 @@ const speedBlur = {
     }`,
 };
 
-const wetRoad = {
-  uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } },
-  vertexShader: `uniform mat4 textureMatrix; varying vec4 vUv; varying float vDist;
-    void main() {
-      vUv = textureMatrix * vec4(position, 1.0);
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vDist = -mv.z;
-      gl_Position = projectionMatrix * mv;
-    }`,
-  fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 color; varying vec4 vUv; varying float vDist;
-    void main() {
-      gl_FragColor = vec4(texture2DProj(tDiffuse, vUv).rgb, mix(0.02, 0.08, smoothstep(5.0, 80.0, vDist)));
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-    }`,
-};
-
 export function createEffects(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roadWidth: number,
 ) {
-  // Planar Reflections
-  const mirror = new Reflector(new THREE.PlaneGeometry(roadWidth, 220), {
-    shader: wetRoad, textureWidth: 1024, textureHeight: 512,
-  });
-  mirror.rotation.x = -Math.PI / 2;
-  mirror.position.set(0, 0.004, 90);
-  const mm = mirror.material as THREE.ShaderMaterial;
-  mm.transparent = true;
-  mm.depthWrite = false;
-  scene.add(mirror);
-  mirror.visible = false; // الانعكاس كان بيبين الطريق مية
-
   // GPU Particles: الحركة كلها في الـ vertex shader
   const pos = new Float32Array(350 * 3);
   for (let i = 0; i < pos.length; i += 3) {
-    pos.set([(Math.random() - 0.5) * 30, Math.random() * 6, Math.random() * 90], i);
+    pos.set([(Math.random() - 0.5) * 30, Math.random() * .65, Math.random() * 90], i);
   }
   const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(pos, 3));
   const dust = new THREE.Points(geo, new THREE.ShaderMaterial({
@@ -71,7 +41,7 @@ export function createEffects(
       }`,
     fragmentShader: `void main() {
       float a = 1.0 - length(gl_PointCoord - 0.5) * 2.0;
-      gl_FragColor = vec4(1.0, 0.75, 0.45, max(a, 0.0) * 0.25);
+      gl_FragColor = vec4(1.0, 0.75, 0.45, max(a, 0.0) * 0.06);
     }`,
   }));
   dust.frustumCulled = false;
@@ -79,7 +49,7 @@ export function createEffects(
 
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.2, 0.3, 1.3));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.13, 0.32, 1.6));
   const blur = new ShaderPass(speedBlur);
   composer.addPass(blur);
   composer.addPass(new OutputPass());
@@ -90,21 +60,32 @@ export function createEffects(
     fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv;
       void main() {
         vec3 c = texture2D(tDiffuse, vUv).rgb;
-        c = (c - 0.5) * 1.12 + 0.5;
+        c = (c - 0.5) * 1.025 + 0.5;
         float l = dot(c, vec3(0.299, 0.587, 0.114));
-        c *= mix(vec3(0.9, 0.98, 1.1), vec3(1.07, 1.0, 0.92), smoothstep(0.2, 0.75, l));
-        c *= 1.0 - 0.45 * smoothstep(0.35, 0.85, length(vUv - 0.5));
+        c *= mix(vec3(0.97, 0.99, 1.03), vec3(1.025, 1.0, 0.98), smoothstep(0.2, 0.75, l));
+        c *= 1.0 - 0.17 * smoothstep(0.35, 0.85, length(vUv - 0.5));
         gl_FragColor = vec4(c, 1.0);
       }`,
   }));
+  let quality = Math.min(devicePixelRatio, 1.5);
   const resize = () => {
-    composer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+    composer.setPixelRatio(quality);
     composer.setSize(innerWidth, innerHeight);
   };
   addEventListener('resize', resize);
   resize();
 
   let enabled = true;
+  let average = 16.7, last = performance.now(), count = 0;
+  const reduce = () => {
+    if (renderer.shadowMap.enabled && quality >= 1) {
+      scene.traverse(o=>{if(o instanceof THREE.DirectionalLight && o.shadow.mapSize.x>512){
+        o.shadow.mapSize.set(512,512);o.shadow.map?.dispose();o.shadow.map=null;
+      }});
+    }
+    quality=Math.max(.6,quality*.8);
+    renderer.setPixelRatio(quality); composer.setPixelRatio(quality);
+  };
   addEventListener('keydown', e => {
     if (e.code !== 'KeyG' || e.repeat) return;
     enabled = !enabled;
@@ -112,9 +93,13 @@ export function createEffects(
   });
 
   return (travel: number, speedKmh: number) => {
-    if (!enabled) return renderer.render(scene, camera);
+    const now=performance.now(), elapsed=now-last;last=now;
+    average=average*.94+Math.min(elapsed,120)*.06;
+    if(++count%45===0 && average>34 && quality>.61) reduce();
+    // Keep the main lighting and HDR reflections even on a slow GPU.
+    if (!enabled || (quality<=.61 && average>65)) return renderer.render(scene, camera);
     (dust.material as THREE.ShaderMaterial).uniforms.travel.value = travel % 900;
-    blur.uniforms.strength.value = Math.max(0, Math.min(1, (speedKmh - 100) / 140)) * 0.03;
+    blur.uniforms.strength.value = Math.max(0, Math.min(1, (speedKmh - 100) / 140)) * 0.015;
     composer.render();
   };
 }

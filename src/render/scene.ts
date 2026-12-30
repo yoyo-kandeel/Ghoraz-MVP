@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { surface } from './surfaces';
 import { makeCar } from './carModel';
-import { createEffects, lightCone } from './effects';
+import { createEffects } from './effects';
 import { createDesert } from './desert';
 import { useModel } from './models';
 import { CARS } from './library';
@@ -20,7 +20,6 @@ const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 30;
 
 const pbr = (color: number, roughness = 0.85, metalness = 0) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
-const glow = (color: number) => new THREE.MeshBasicMaterial({ color });
 const unit = new THREE.BoxGeometry(1, 1, 1);
 function box(parent: THREE.Object3D, w: number, h: number, l: number, mat: THREE.Material, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(unit, mat);
@@ -42,17 +41,14 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 
 export function createScene() {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   document.body.appendChild(renderer.domElement);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.85;
   const scene = new THREE.Scene();
-  // بيئة انعكاس: من غيرها المعدن والإزاز بيبانوا مطفيين
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  pmrem.dispose();
-  scene.environmentIntensity = 0.45;
-  createSky(scene);
+  const sky = createSky(scene, renderer);
   const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 500);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
@@ -63,69 +59,66 @@ export function createScene() {
   resize();
 
   const desert = createDesert();
-  scene.add(desert);
-  // أسفلت: حبيبات عشوائية للون والبروز
-  const grain = canvasTexture(256, 256, g => {
-    for (let px = 0; px < 256; px += 2) {
-      for (let py = 0; py < 256; py += 2) {
-        const v = 190 + Math.random() * 40;
-        g.fillStyle = `rgb(${v},${v},${v})`;
-        g.fillRect(px, py, 2, 2);
-      }
-    }
-  });
-  grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
-  grain.repeat.set(4, 150); // كل بلاطة حوالي 4 متر
-  grain.anisotropy = renderer.capabilities.getMaxAnisotropy();
-  // Normal Map محسوبة من نفس حبيبات الأسفلت
-  const src = grain.image as HTMLCanvasElement;
-  const heights = src.getContext('2d')!.getImageData(0, 0, 256, 256).data;
-  const h = (x: number, y: number) => heights[(((y + 256) % 256) * 256 + ((x + 256) % 256)) * 4] / 255;
-  const normals = canvasTexture(256, 256, g => {
-    const img = g.createImageData(256, 256);
-    for (let y = 0; y < 256; y++) {
-      for (let x = 0; x < 256; x++) {
-        const n = new THREE.Vector3((h(x - 1, y) - h(x + 1, y)) * 2, (h(x, y + 1) - h(x, y - 1)) * 2, 1).normalize();
-        img.data.set([(n.x + 1) * 127.5, (n.y + 1) * 127.5, (n.z + 1) * 127.5, 255], (y * 256 + x) * 4);
-      }
-    }
-    g.putImageData(img, 0, 0);
-  });
-  normals.colorSpace = THREE.NoColorSpace;
-  normals.wrapS = normals.wrapT = THREE.RepeatWrapping;
-  normals.repeat.copy(grain.repeat);
-  normals.anisotropy = grain.anisotropy;
-  const asphalt = new THREE.MeshStandardMaterial({
-    color: 0x4a4d55, map: grain, normalMap: normals, normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.92,
-  });
-  box(scene, ROAD_HALF * 2 + 1.6, 0.1, 600, asphalt, 0, -0.05, 200);
-  const white = glow(0xe8e8e8), yellow = glow(0xf2b705), steel = pbr(0x9aa1ad, 0.35, 1);
+  scene.add(desert.group, desert.distant);
+  const asphalt = surface('asphalt_02', [(ROAD_HALF*2+1.6)/3, 200], Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+1.6,600).rotateX(-Math.PI/2), asphalt.material);
+  road.position.set(0,0,200); road.receiveShadow=true; scene.add(road);
+  const white = pbr(0xdedbd1,.89), yellow = pbr(0xe5ae38,.86), steel = pbr(0x8b939b,0.46,.82);
+  const reflect = pbr(0xd5c3a0,.35,.15);
   for (const side of [-1, 1]) {
     box(scene, 0.18, 0.02, 600, yellow, side * (ROAD_HALF + 0.15), 0.01, 200);
-    box(scene, 0.12, 0.3, 600, steel, side * (ROAD_HALF + 0.9), 0.65, 200);
+    const rail = box(scene, .16, .32, 600, steel, side * (ROAD_HALF + .9), .65, 200);
+    rail.receiveShadow = true;
   }
 
   // كل ما يتحرك مع الطريق يتسجل هنا بموقعه الأصلي
   const scroll: { o: THREE.Object3D; z: number }[] = [];
   const move = (o: THREE.Object3D, z: number) => { scene.add(o); scroll.push({ o, z }); return o; };
 
-  for (let lane = 1; lane < HIGHWAY_DEFAULTS.laneCount; lane++) {
-    for (let i = 0; i < 30; i++) {
-      const d = new THREE.Group();
-      box(d, 0.15, 0.02, 4, white, -ROAD_HALF + lane * HIGHWAY_DEFAULTS.laneWidthMeters, 0.01);
-      move(d, i * 10);
-    }
+  const markTexture=canvasTexture(64,64,g=>{
+    g.fillStyle='#ddd';g.fillRect(0,0,64,64);
+    for(let i=0;i<850;i++){g.fillStyle=i%3?'#aaa':'#777';g.globalAlpha=.14+Math.random()*.24;g.fillRect(Math.random()*64,Math.random()*64,1+Math.random()*2,1+Math.random()*3);}
+  });
+  white.map=markTexture;yellow.map=markTexture;
+  const posts=new THREE.InstancedMesh(unit,steel,120);
+  const reflectors=new THREE.InstancedMesh(unit,reflect,120);
+  const marks=new THREE.InstancedMesh(unit,white,(HIGHWAY_DEFAULTS.laneCount-1)*30);
+  const tmp=new THREE.Object3D();
+  function instance(mesh:THREE.InstancedMesh,i:number,x:number,y:number,z:number,w:number,h:number,l:number){
+    tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);
   }
+  for(const mesh of [posts,reflectors,marks]) { mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(mesh); }
+  const updateRoadside=(z:number)=>{
+    let i=0;
+    for(let j=0;j<60;j++)for(const side of [-1,1]){
+      const x=side*(ROAD_HALF+.9), p=wrap(j*5-z);
+      instance(posts,i,x,.425,p,.14,.85,.18);
+      instance(reflectors,i++,x,.72,p-.105,.19,.09,.08);
+    }
+    i=0;
+    for(let lane=1;lane<HIGHWAY_DEFAULTS.laneCount;lane++)for(let j=0;j<30;j++)
+      instance(marks,i++,-ROAD_HALF+lane*HIGHWAY_DEFAULTS.laneWidthMeters,.01,wrap(j*10-z),.15,.02,4);
+    for(const mesh of [posts,reflectors,marks])mesh.instanceMatrix.needsUpdate=true;
+  };
+  const lightMap=canvasTexture(128,128,g=>{
+    const grad=g.createRadialGradient(64,64,0,64,64,64);
+    grad.addColorStop(0,'rgba(255,214,153,.46)');grad.addColorStop(.35,'rgba(255,214,153,.24)');grad.addColorStop(1,'rgba(255,214,153,0)');
+    g.fillStyle=grad;g.fillRect(0,0,128,128);
+  });
+  const poolMaterial=new THREE.MeshBasicMaterial({map:lightMap,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});
+  const poolGeometry=new THREE.PlaneGeometry(10,17).rotateX(-Math.PI/2);
+  const lightFixtures: {pool: THREE.Mesh; bulb: THREE.MeshStandardMaterial}[]=[];
   for (let i = 0; i < 10; i++) {
     for (const side of [-1, 1]) {
       const lamp = new THREE.Group();
       const x = side * (ROAD_HALF + 1.4);
       box(lamp, 0.15, 7, 0.15, steel, x, 3.5);
       box(lamp, 1.6, 0.1, 0.15, steel, x - side * 0.8, 7);
-      box(lamp, 0.5, 0.14, 0.3, new THREE.MeshStandardMaterial({ emissive: 0xfff3c4, emissiveIntensity: 2 }), x - side * 1.5, 6.9);
-      const shaft = lightCone(1.8, 6.8, 0.012);
-      shaft.position.set(x - side * 1.5, 3.45, 0);
-      lamp.add(shaft);
+      const bulb = new THREE.MeshStandardMaterial({color:0x9a9a96, emissive:0xffe2ad, emissiveIntensity:0});
+      box(lamp,.5,.14,.3,bulb,x-side*1.5,6.9);
+      const pool=new THREE.Mesh(poolGeometry,poolMaterial);
+      pool.position.set(x-side*4,.018,0); pool.visible=false;lamp.add(pool);
+      lightFixtures.push({pool,bulb});
       box(lamp, 0.12, 0.9, 0.12, steel, side * (ROAD_HALF + 0.9), 0.45);
       move(lamp, i * 30);
     }
@@ -151,7 +144,7 @@ export function createScene() {
     move(board, 90 + i * 150);
   });
 
-  const world = createWorld(scene);
+  const world = createWorld(scene, asphalt.material);
 
   const player = makeCar(0xf2b705);
   scene.add(player.car);
@@ -164,6 +157,11 @@ export function createScene() {
   let last = performance.now(), view = 0;
   addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat) view = (view + 1) % 4; });
   const playerLamps = createLamps(scene);
+  const headlights = [-1,1].map(side => {
+    const light = new THREE.SpotLight(0xfff0d0,0,75,Math.PI/7,.65,1.7);
+    player.car.add(light, light.target);
+    return {side, light};
+  });
 
   let camX = 0;
   const setCar = (url: string, length: number, width: number) => useModel(player, url, [[0, 0]], length, width);
@@ -214,8 +212,15 @@ export function createScene() {
       signal: input.signal, hazard: input.hazard, flash: input.flash,
       braking: input.brake > 0 && !b.isReversing, reverse: b.isReversing,
     }, player.car);
-    grain.offset.y = -(z / 4) % 1;
-    normals.offset.y = grain.offset.y;
+    for (const {side,light} of headlights) {
+      light.position.set(side*sim.spec.wid*.34,.68,sim.spec.len*.5);
+      light.target.position.set(side*sim.spec.wid*.65,.1,sim.spec.len*.5+30);
+      light.intensity = input.flash ? 220 : sky.night ? 95 : 0;
+    }
+    asphalt.update(z, 3);
+    sky.update(x);
+    for (const f of lightFixtures) { f.pool.visible = sky.night; f.bulb.emissiveIntensity = sky.night ? 4 : 0; }
+    updateRoadside(z);
     for (const s of scroll) s.o.position.z = wrap(s.z - z);
 
     // كاميرا سينمائية: V بيبدل بين المطاردة، والواطية، والجانبية
@@ -238,7 +243,7 @@ export function createScene() {
       camera.lookAt(cabin.look);
     }
     world(z, dt);
-    desert.position.z = 150 - (z % 300);
+    desert.update(z);
     draw(z, inside ? 0 : b.speedKmh);
   }
 

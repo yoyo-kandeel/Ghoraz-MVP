@@ -1,42 +1,53 @@
 import * as THREE from 'three';
+import { random, surface } from './surfaces';
 
 const TAU = Math.PI * 2;
-function tex(draw: (x: number, y: number) => number[], color: boolean) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 512;
-  const g = c.getContext('2d')!, img = g.createImageData(512, 512);
-  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) img.data.set([...draw(x / 512, y / 512), 255], (y * 512 + x) * 4);
-  g.putImageData(img, 0, 0);
-  const t = new THREE.CanvasTexture(c);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.repeat.set(40, 90); // بلاطة 10 متر
-  t.anisotropy = 8;
-  if (color) t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+const PERIOD=300;
+function elevation(x:number,z:number) {
+  const edge=THREE.MathUtils.smoothstep(Math.abs(x), 63, 112);
+  const ridge=3.2+2.8*Math.sin(x*.051+TAU*z/PERIOD)+1.9*Math.sin(x*.096-TAU*2*z/PERIOD)+.9*Math.sin(x*.22+TAU*3*z/PERIOD);
+  return -.12+edge*Math.max(0,ridge);
 }
 
-/** رملة ناعمة بتموجات ريح وكثبان بعيدة عن الطريق (تتكرر كل 300 متر) */
+/** Continuous desert corridor; repeatable terrain with planted rocks and layered silhouettes. */
 export function createDesert() {
-  const map = tex((u, v) => {
-    const n = Math.sin(TAU * (u + 2 * v)) * 5 + Math.sin(TAU * (3 * u - v)) * 4 + (Math.random() - 0.5) * 14;
-    return [205 + n, 165 + n, 112 + n];
-  }, true);
-  const phase = (u: number, v: number) => TAU * (9 * u) + 2.2 * Math.sin(TAU * 2 * v) + Math.sin(TAU * (3 * v + u));
-  const normalMap = tex((u, v) => {
-    const slope = Math.cos(phase(u, v)) * 0.5;
-    const n = new THREE.Vector3(-slope, 0, 1).normalize();
-    return [(n.x + 1) * 127.5, 127.5, (n.z + 1) * 127.5];
-  }, false);
-
-  const geo = new THREE.PlaneGeometry(400, 900, 160, 300).rotateX(-Math.PI / 2);
-  const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i);
-    const h = 2.4 + 1.7 * Math.sin(x * 0.07 + (TAU * 2 * z) / 300) + 1.2 * Math.sin(x * 0.031 - (TAU * 3 * z) / 300);
-    p.setY(i, -0.12 + THREE.MathUtils.smoothstep(Math.abs(x), 30, 70) * Math.max(0, h));
-  }
+  const ground=surface('aerial_sand',[100,225]);
+  const group=new THREE.Group();
+  const geo=new THREE.PlaneGeometry(400,900,140,300).rotateX(-Math.PI/2);
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)));
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-    map, normalMap, normalScale: new THREE.Vector2(0.3, 0.3), roughness: 1,
-  }));
+  const terrain=new THREE.Mesh(geo,ground.material); terrain.receiveShadow=true; group.add(terrain);
+
+  const rand=random(9921), dummy=new THREE.Object3D();
+  const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+    new THREE.MeshStandardMaterial({color:0xc0a281,roughness:.98,flatShading:true}),270);
+  for(let i=0;i<90;i++){
+    const sign=rand()>.5?1:-1, x=sign*(sign===1?37+rand()*27:10+rand()*36);
+    const z=-150+rand()*300, s=.08+rand()**3*.8;
+    const sx=.8+rand(),sy=.4+rand()*.55,sz=.8+rand(),yaw=rand()*TAU;
+    const color=new THREE.Color().setHSL(.085+rand()*.035,.18+rand()*.13,.36+rand()*.24);
+    for(let k=0;k<3;k++){
+      dummy.position.set(x,elevation(x,z)+s*sy*.5,z+(k-1)*300);
+      dummy.scale.set(s*sx,s*sy,s*sz);dummy.rotation.set(.1,yaw,.12);dummy.updateMatrix();
+      stones.setMatrixAt(i*3+k,dummy.matrix);stones.setColorAt(i*3+k,color);
+    }
+  }
+  stones.receiveShadow=true; group.add(stones);
+
+  // Mountain silhouettes live well outside the driveable corridor and stay at the horizon.
+  const distant=new THREE.Group();
+  for(let layer=0;layer<2;layer++){
+    const g=new THREE.BufferGeometry(), positions:number[]=[], indices:number[]=[];
+    const n=90, radius=layer===0?270:355;
+    for(let i=0;i<=n;i++){
+      const theta=i/n*TAU;
+      const h=7+layer*7+5*Math.sin(theta*5+layer*2)+3*Math.sin(theta*13)+1.5*Math.sin(theta*27+layer);
+      positions.push(Math.cos(theta)*radius,-1,Math.sin(theta)*radius,Math.cos(theta)*radius,h,Math.sin(theta)*radius);
+      if(i<n){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}
+    }
+    g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+    distant.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:layer?0xb2a59d:0x9f8978,side:THREE.DoubleSide})));
+  }
+  return {group,distant,update(z:number){group.position.z=150-THREE.MathUtils.euclideanModulo(z,PERIOD); ground.update(z,4,false);}};
 }

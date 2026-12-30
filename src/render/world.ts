@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { makeCar } from './carModel';
-import { createInteriorMaterial } from './interiorMaterial';
+import { random } from './surfaces';
 import { ROAD_HALF } from '../game/traffic';
 
 const SPAN = 600, OPPOSITE = 24; // مركز الاتجاه الراجع (+X = شمال الشاشة)
 const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 60;
 const std = (color: number, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
-export function createWorld(scene: THREE.Scene) {
+export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMaterial) {
   const scroll: { o: THREE.Object3D; z: number }[] = [];
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const box = (p: THREE.Object3D, w: number, h: number, l: number, m: THREE.Material, x: number, y: number, z = 0) => {
@@ -26,21 +26,40 @@ export function createWorld(scene: THREE.Scene) {
   const concrete = std(0xb9b2a6), steel = std(0x8d949f, 0.35, 1), white = std(0xe8e4da), band = std(0x1b2b3d, 0.15, 0.8);
 
   // الاتجاه الراجع وحاجز خرساني على ناحيته
-  box(scene, ROAD_HALF * 2 + 1.6, 0.1, 700, std(0x2c2e34, 0.9), OPPOSITE, -0.05, 250);
+  const oppositeRoad=new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+1.6,600).rotateX(-Math.PI/2),asphalt);
+  oppositeRoad.position.set(OPPOSITE,0,200); oppositeRoad.receiveShadow=true; scene.add(oppositeRoad);
   box(scene, 0.5, 0.8, 700, concrete, OPPOSITE - ROAD_HALF - 1.2, 0.4, 250);
   const paint = new THREE.MeshBasicMaterial({ color: 0xd8d8d8 });
-  for (let i = 0; i < 60; i++) {
-    const g = move(i * 10);
-    for (const x of [-3.6, 0, 3.6]) box(g, 0.14, 0.02, 4, paint, OPPOSITE + x, 0.01);
-  }
+  const laneMarks=new THREE.InstancedMesh(unit,paint,180), dummy=new THREE.Object3D();
+  laneMarks.frustumCulled=false; laneMarks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(laneMarks);
+  dummy.scale.set(.14,.02,4);
+  const updateMarks=(z:number)=>{
+    let i=0;
+    for(let j=0;j<60;j++)for(const x of [-3.6,0,3.6]){
+      dummy.position.set(OPPOSITE+x,.01,wrap(j*10-z));dummy.updateMatrix();laneMarks.setMatrixAt(i++,dummy.matrix);
+    }
+    laneMarks.instanceMatrix.needsUpdate=true;
+  };
 
   // مباني على مجموعات، وبينها صحراء مفتوحة
   const tower = (x: number, z: number, w: number, h: number) => {
-    const size = new THREE.Vector3(w, h, w);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), createInteriorMaterial(size));
+    const concreteWall=std(0xada598,.88);
+    const mapCanvas=document.createElement('canvas');mapCanvas.width=128;mapCanvas.height=256;
+    const ctx=mapCanvas.getContext('2d')!, rng=random(Math.round(x*z));
+    ctx.fillStyle='#b6ad9e';ctx.fillRect(0,0,128,256);
+    for(let r=0;r<8;r++)for(let col=0;col<3;col++){
+      const a=8+col*42,b=7+r*32;
+      ctx.fillStyle=['#455963','#596872','#6f8189','#33434d'][Math.floor(rng()*4)];ctx.fillRect(a,b,29,22);
+      ctx.fillStyle='#a2a9a9';ctx.fillRect(a+13,b,2,22);
+      ctx.fillStyle='#d3cec3';ctx.fillRect(a-2,b+22,33,2);
+    }
+    const texture=new THREE.CanvasTexture(mapCanvas);texture.colorSpace=THREE.SRGBColorSpace;
+    const facade=new THREE.MeshStandardMaterial({map:texture,roughness:.72,metalness:.12});
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,w),[facade,facade,concreteWall,concreteWall,facade,facade]);
     const g = move(z);
     mesh.position.set(x, h / 2, 0);
     g.add(mesh);
+    for(let y=3;y<h;y+=3) box(g,w+.18,.12,w+.18,concreteWall,x,y);
     box(g, w * 0.55, 3, w * 0.55, steel, x, h + 1.5);
     box(g, 0.15, 6, 0.15, steel, x, h + 6);
   };
@@ -116,7 +135,7 @@ export function createWorld(scene: THREE.Scene) {
         }`,
       fragmentShader: `void main() {
           float a = max(0.0, 1.0 - length(gl_PointCoord - 0.5) * 2.0);
-          gl_FragColor = vec4(0.85, 0.68, 0.45, a * 0.35);
+          gl_FragColor = vec4(0.85, 0.68, 0.45, a * 0.09);
         }`,
     }),
   );
@@ -124,6 +143,7 @@ export function createWorld(scene: THREE.Scene) {
   scene.add(sand);
 
   return (playerZ: number, dt: number) => {
+    updateMarks(playerZ);
     for (const s of scroll) s.o.position.z = wrap(s.z - playerZ);
     for (const c of oncoming) {
       c.z -= c.speed * dt;

@@ -72,8 +72,8 @@ export function makeCar(color: number) {
     return mesh;
   };
   add(shadowGeo, shadowMat, 0, 0.03, 0, car);
-  add(bodyGeo, paint);
-  add(roofGeo, paint);
+  add(bodyGeo, paint).castShadow = true;
+  add(roofGeo, paint).castShadow = true;
   add(cabinGeo, glass);
   for (const x of [-0.4, 0.4]) add(boxGeo, seat, x, 1.2, -0.35).scale.set(0.5, 0.45, 0.18);
   for (const x of [-0.6, 0.6]) {
@@ -82,6 +82,7 @@ export function makeCar(color: number) {
   }
   const wheels = [-0.82, 0.82].flatMap(x => [-1.4, 1.4].map(z => {
     const w = add(tyreGeo, tyre, x, 0.38, z, car);
+    w.castShadow = true;
     add(rimGeo, chrome, 0, 0, 0, w);
     add(boxGeo, tyre, 0, 0, 0, w).scale.set(0.33, 0.07, 0.44); // يبيّن دوران العجلة
     return w;

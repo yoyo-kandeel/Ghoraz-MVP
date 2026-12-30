@@ -21,6 +21,10 @@ function load(url: string) {
 /** يضبط الموديل على صندوق التصادم (طول وعرض) ويوقفه على الأرض */
 function fit(source: THREE.Group, length: number, width: number) {
   const model = source.clone(true);
+  model.traverse(o => {
+    if (!(o instanceof THREE.Mesh)) return;
+    o.castShadow = true; o.receiveShadow = true;
+  });
   const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
   if (size.x > size.z) model.rotation.y = Math.PI / 2;
   const inner = new THREE.Group(), root = new THREE.Group();

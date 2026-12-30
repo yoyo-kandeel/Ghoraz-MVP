@@ -3,13 +3,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { makeCar } from './carModel';
 import { registerSpec, specOf } from '../game/specs';
 import { rigWheels, type WheelRig } from './wheels';
+import type { StartupProgress } from '../ui/loading';
 
 const cache = new Map<string, Promise<THREE.Group[] | null>>();
 
-function load(url: string) {
+function load(url: string, startup?: StartupProgress, key?: string) {
   let p = cache.get(url);
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then(g => g.scenes).catch(err => {
+    const task = (report: (loaded: number, total?: number) => void) => new GLTFLoader().loadAsync(url, e => report(e.loaded, e.total));
+    const pending = startup && key ? startup.track(key, task) : task(() => {});
+    p = pending.then(g => g.scenes).catch(err => {
       console.warn(`تعذر تحميل ${url}`, err);
       return null;
     });
@@ -43,7 +46,7 @@ function fit(source: THREE.Group, length: number, width: number) {
 /** levels: [رقم نسخة التفاصيل, المسافة اللي تبدأ عندها] */
 export function useModel(rig: ReturnType<typeof makeCar>, url: string, levels: [number, number][], length: number, width = 1.9) {
   rig.car.userData.wanted = url;
-  load(url).then(scenes => {
+  return load(url).then(scenes => {
     if (!scenes || rig.car.userData.wanted !== url) return;
     const lod = new THREE.LOD(), wheels: WheelRig[] = [];
     for (const [level, distance] of levels) {
@@ -62,13 +65,13 @@ export function useModel(rig: ReturnType<typeof makeCar>, url: string, levels: [
 }
 
 /** يحمّل كل موديل ويسجّل مقاسه الحقيقي (المقطورات الأطول من 14 متر بتتشال) */
-export async function measureCars<T extends { id: string; url: string }>(cars: T[], progress: (done: number) => void) {
+export async function measureCars<T extends { id: string; url: string }>(cars: T[], progress: (done: number) => void, startup?: StartupProgress) {
   const usable: T[] = [];
   let done = 0;
   for (const car of cars) {
-    const scenes = await load(car.url);
+    const scenes = await load(car.url, startup, car.id + ".glb");
     progress(++done);
-    if (!scenes) continue;
+    if (!scenes?.length) continue;
     const size = new THREE.Box3().setFromObject(scenes[0]).getSize(new THREE.Vector3());
     const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z) - 0.25; // من غير المرايات
     if (len < 2 || len > 14 || wid > 3.2) continue;

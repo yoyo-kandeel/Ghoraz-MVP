@@ -26,10 +26,10 @@ export function createFeedback(sound: ReturnType<typeof createSoundEngine>) {
       localStorage.setItem('best', String(Math.max(best, coins)));
     } catch { /* التخزين مقفول */ }
     const panel = el('inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(9,11,16,.88);font-size:24px;pointer-events:auto;z-index:9');
-    panel.innerHTML = `<b style="font-size:40px">الجولة خلصت</b>
-      <div>الكوينز: <bdi>${coins}</bdi></div><div>عدد الغرز: <bdi>${passes}</bdi></div>
+    panel.innerHTML = `<b style="font-size:40px">انتهت الجولة</b>
+      <div>النقاط: <bdi>${coins}</bdi></div><div>عدد الغرز: <bdi>${passes}</bdi></div>
       <div>${coins > best ? 'رقم قياسي جديد! 🏆' : `أعلى رقم: <bdi>${best}</bdi>`}</div>
-      <button style="font:inherit;padding:10px 28px;border-radius:10px;cursor:pointer">العب تاني (Enter)</button>`;
+      <button style="font:inherit;padding:10px 28px;border-radius:10px;cursor:pointer">العب مرة أخرى (Enter)</button>`;
     panel.querySelector('button')!.onclick = () => location.reload();
   }
 

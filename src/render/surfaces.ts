@@ -1,11 +1,12 @@
 import * as THREE from 'three';
+import { fetchImage, type StartupProgress } from '../ui/loading';
 
 export function random(seed: number) {
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223 | 0) >>> 0) / 4294967296;
 }
 
 // All channels have deterministic, usable fallbacks while the local CC0 maps load.
-export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, number], anisotropy = 8) {
+export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, number], anisotropy = 8, startup?: StartupProgress) {
   const sand = name === 'aerial_sand';
   const size = 128, rand = random(sand ? 124 : 72);
   const colors = new Uint8Array(size*size*4), normals = new Uint8Array(colors.length), rough = new Uint8Array(colors.length);
@@ -32,13 +33,22 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
   });
   const loader = new THREE.TextureLoader();
   const channels = [['diff','map'],['nor_gl','normalMap'],['rough','roughnessMap']] as const;
-  for (const [suffix,key] of channels) {
-    loader.load(import.meta.env.BASE_URL+'realistic/'+name+'_'+suffix+'.jpg', texture=>{
+  const ready = Promise.all(channels.map(async ([suffix,key]) => {
+    const file = name+'_'+suffix+'.jpg';
+    const url = import.meta.env.BASE_URL+'realistic/'+file;
+    const task = async (report: (loaded:number,total?:number)=>void) => {
+      const blob = await fetchImage(url, report);
+      const objectUrl = URL.createObjectURL(blob);
+      try { return await loader.loadAsync(objectUrl); }
+      finally { URL.revokeObjectURL(objectUrl); }
+    };
+    try {
+      const texture = await (startup ? startup.track(file, task) : task(() => {}));
       const old = material[key]!;
       configure(texture,key==='map'); texture.offset.copy(old.offset);
       material[key]=texture; material.needsUpdate=true; old.dispose();
-    },undefined,()=>console.warn('خامة احتياطية: '+name+'/'+suffix));
-  }
+    } catch { console.warn('خامة احتياطية: '+name+'/'+suffix); }
+  }));
   // Layer wide variations on top of the scanned micro texture. They scroll with world distance.
   const travel={value:0};
   material.onBeforeCompile=s=>{
@@ -58,7 +68,7 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
     `);
   };
   material.customProgramCacheKey=()=>name;
-  return {material, update(z:number, metersPerTile:number, scrollMaps=true) {
+  return {material, ready, update(z:number, metersPerTile:number, scrollMaps=true) {
     travel.value=z%100000;
     if (scrollMaps) for (const key of ['map','normalMap','roughnessMap'] as const) material[key]!.offset.y=-(z/metersPerTile)%1;
   }};

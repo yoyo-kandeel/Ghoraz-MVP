@@ -14,6 +14,7 @@ import { createSky } from './sky';
 import type { Simulation } from '../game/simulation';
 import { ROAD_HALF } from '../game/traffic';
 import { HIGHWAY_DEFAULTS } from '../game/constants';
+import type { StartupProgress } from '../ui/loading';
 
 const SPAN = 300;
 const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 30;
@@ -39,7 +40,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
   return t;
 }
 
-export function createScene() {
+export function createScene(startup?: StartupProgress) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
@@ -48,7 +49,7 @@ export function createScene() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.85;
   const scene = new THREE.Scene();
-  const sky = createSky(scene, renderer);
+  const sky = createSky(scene, renderer,startup);
   const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 500);
   const resize = () => {
     renderer.setSize(innerWidth, innerHeight);
@@ -58,9 +59,9 @@ export function createScene() {
   addEventListener('resize', resize);
   resize();
 
-  const desert = createDesert();
+  const desert = createDesert(startup);
   scene.add(desert.group, desert.distant);
-  const asphalt = surface('asphalt_02', [(ROAD_HALF*2+1.6)/3, 200], Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+  const asphalt = surface('asphalt_02', [(ROAD_HALF*2+1.6)/3, 200], Math.min(8, renderer.capabilities.getMaxAnisotropy()),startup);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+1.6,600).rotateX(-Math.PI/2), asphalt.material);
   road.position.set(0,0,200); road.receiveShadow=true; scene.add(road);
   const white = pbr(0xdedbd1,.89), yellow = pbr(0xe5ae38,.86), steel = pbr(0x8b939b,0.46,.82);
@@ -247,5 +248,5 @@ export function createScene() {
     draw(z, inside ? 0 : b.speedKmh);
   }
 
-  return Object.assign(render, { setCar });
+  return Object.assign(render, { setCar, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
 }

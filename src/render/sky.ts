@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import type { StartupProgress } from '../ui/loading';
 
 const TIMES = [
   { hdr: 'qwantani_sunset_puresky', top: '#536e9c', horizon: '#e9b18b', fog: 0xd8aa8e, hemi: 0.85, sun: 2.0, sunColor: 0xffc28f, env: 0.85, bg: 0.75, dir: [-0.8, 0.24, -0.6] },
@@ -52,7 +53,7 @@ function sunDirection(texture: THREE.DataTexture, fallbackDir: number[]) {
   return new THREE.Vector3(Math.cos(az)*Math.cos(el), Math.sin(el), Math.sin(az)*Math.cos(el)).normalize();
 }
 
-export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, startup?: StartupProgress) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();
   const initial = pmrem.fromScene(room, 0.04); room.dispose();
@@ -82,9 +83,9 @@ export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     direction = new THREE.Vector3(...t.dir).normalize();
     let load = cached.get(slot);
     if (!load) {
-      load = new RGBELoader().setDataType(THREE.FloatType)
-        .loadAsync(import.meta.env.BASE_URL + 'realistic/' + t.hdr + '.hdr')
-        .then(map => {
+      const key = t.hdr + '.hdr';
+      const task = (report: (loaded:number,total?:number)=>void) => new RGBELoader().setDataType(THREE.FloatType)
+        .loadAsync(import.meta.env.BASE_URL + 'realistic/' + key, e => report(e.loaded,e.total)).then(map => {
           const dir = sunDirection(map, t.dir);
           // Very hot sun pixels exceed half-float render target range after bloom.
           // A bounded HDR range keeps both the PMREM convolution and ACES finite.
@@ -95,19 +96,22 @@ export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
           map.mapping = THREE.EquirectangularReflectionMapping;
           // PMREM projects the same panorama into roughness-aware car reflections.
           return { map, env: pmrem.fromEquirectangular(map), dir };
-        }).catch(() => { console.warn('تعذر تحميل السماء؛ تم استخدام السماء الاحتياطية.'); return null; });
+        });
+      load = (slot === 0 && startup ? startup.track(key, task) : task(() => {}))
+        .catch(() => { console.warn('تعذر تحميل السماء؛ تم استخدام السماء الاحتياطية.'); return null; });
       cached.set(slot, load);
     }
-    void load.then(result => {
+    return load.then(result => {
       if (!result || ticket !== request) return;
       scene.background = result.map; scene.backgroundIntensity = t.bg;
       scene.environment = result.env.texture;
       if (slot !== 1) direction = result.dir;
     });
   };
-  apply();
+  const ready = apply();
   addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat) { index = (index + 1) % TIMES.length; apply(); } });
   return {
+    ready,
     get night() { return index === 1; },
     update(x: number) {
       // Texel-snapped, small shadow volume follows the car instead of the infinite road.

@@ -57,16 +57,34 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
   body > small {font-size:9px;left:10px;}
 }
 </style>
+<link rel="stylesheet" href="/src/ui/loading.css">
 </head>
 <body>
-<div class="card" id="score">الكوينز<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi></small></div>
+<section id="startup" aria-label="تحميل اللعبة">
+  <div class="startup-panel">
+    <div class="startup-brand">غرزة</div>
+    <div class="startup-heading">
+      <div id="startup-stage" class="startup-title" aria-live="polite">جاري تجهيز اللعبة</div>
+      <bdi id="startup-percent" dir="ltr">—</bdi>
+    </div>
+    <progress id="startup-bar" max="100" aria-label="تقدم تحميل ملفات اللعبة"></progress>
+    <div class="startup-metrics">
+      <div class="startup-count"><span>الملفات</span><bdi id="startup-files" dir="ltr">—</bdi></div>
+      <bdi id="startup-detail" dir="ltr">—</bdi>
+    </div>
+    <p id="startup-warning" hidden></p>
+    <button id="startup-retry" hidden type="button">إعادة المحاولة</button>
+  </div>
+</section>
+<noscript>يرجى تفعيل JavaScript لتشغيل اللعبة.</noscript>
+<div class="card" id="score">النقاط<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi></small></div>
 <div id="signals" dir="ltr"><span id="sig-left">◀</span><span id="sig-right">▶</span></div>
 <div id="buttons"><button id="mute">🔊</button><button id="restart">↻ R</button></div>
 <div id="status"></div>
-<select id="car-picker" dir="ltr"></select>
-<div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/س</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div></div>
-<details class="card" id="help"><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>بنزين</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>هاندبريك</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>فلاشر</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>كلاكس</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
-<small dir="ltr">3D car models by vinish.dev, CC BY 4.0</small>
+<select id="car-picker" dir="rtl" aria-label="اختيار السيارة"></select>
+<div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/ساعة</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div></div>
+<details class="card" id="help"><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>تسارع</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>فرامل اليد</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>إشارات التحذير</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>بوق السيارة</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
+<small dir="rtl">نماذج السيارات: <bdi dir="ltr">vinish.dev · CC BY 4.0</bdi></small>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

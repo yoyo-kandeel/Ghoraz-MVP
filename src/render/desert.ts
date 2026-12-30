@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { random, surface } from './surfaces';
+import type { StartupProgress } from '../ui/loading';
 
 const TAU = Math.PI * 2;
 const PERIOD=300;
@@ -10,8 +11,8 @@ function elevation(x:number,z:number) {
 }
 
 /** Continuous desert corridor; repeatable terrain with planted rocks and layered silhouettes. */
-export function createDesert() {
-  const ground=surface('aerial_sand',[100,225]);
+export function createDesert(startup?: StartupProgress) {
+  const ground=surface('aerial_sand',[100,225],8,startup);
   const group=new THREE.Group();
   const geo=new THREE.PlaneGeometry(400,900,140,300).rotateX(-Math.PI/2);
   const p=geo.attributes.position;
@@ -49,5 +50,5 @@ export function createDesert() {
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
     distant.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:layer?0xb2a59d:0x9f8978,side:THREE.DoubleSide})));
   }
-  return {group,distant,update(z:number){group.position.z=150-THREE.MathUtils.euclideanModulo(z,PERIOD); ground.update(z,4,false);}};
+  return {group,distant,ready:ground.ready,update(z:number){group.position.z=150-THREE.MathUtils.euclideanModulo(z,PERIOD); ground.update(z,4,false);}};
 }

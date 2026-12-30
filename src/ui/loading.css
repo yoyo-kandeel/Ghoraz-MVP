@@ -1,0 +1,39 @@
+@font-face {
+  font-family: "Ghoraz Arabic";
+  src: url("../assets/fonts/NotoSansArabic-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Ghoraz Arabic";
+  src: url("../assets/fonts/NotoSansArabic-Bold.ttf") format("truetype");
+  font-weight: 700 900;
+  font-display: swap;
+}
+body { font-family: "Ghoraz Arabic", Tahoma, Arial, sans-serif; }
+.num, #startup-percent, #startup-detail[dir="ltr"], #startup-files {font-family: Arial, sans-serif; font-variant-numeric: tabular-nums;}
+#car-picker {direction: rtl; text-align: start;}
+#startup[hidden] {display:none;}
+#startup {
+  position: fixed; inset:0; z-index:100; display:grid; place-items:center;
+  padding:24px; box-sizing:border-box; direction:rtl; text-align:right;
+  background: radial-gradient(ellipse at 50% 32%, #1c2633 0%, #101621 43%, #090c13 100%);
+  color:#f6f7f9;
+}
+.startup-panel {width:min(100%, 460px); box-sizing:border-box; padding:30px; background:#101722; border:1px solid #2b3747; border-radius:20px; box-shadow: 0 24px 70px #0005;}
+.startup-brand {display:flex; align-items:center; gap:12px; margin:0 0 32px; font-size:27px; font-weight:700; line-height:1.4;}
+.startup-brand::before {content:""; width:6px; height:36px; border-radius:3px; transform:skewX(-14deg); background:#ffc35e;}
+.startup-title {font-size:20px; font-weight:700; line-height:1.7; margin:0;}
+.startup-heading {display:flex; align-items:center; justify-content:space-between; gap:12px;}
+#startup-percent {font-size:27px; font-weight:700; color:#ffc35e; direction:ltr; unicode-bidi:isolate;}
+#startup-bar {appearance:none; display:block; height:10px; width:100%; border:0; border-radius:8px; margin:16px 0 12px; overflow:hidden; background:#283241; direction:ltr;}
+#startup-bar::-webkit-progress-bar {background:#283241; border-radius:8px;}
+#startup-bar::-webkit-progress-value {background:#ffc35e; border-radius:8px;}
+#startup-bar::-moz-progress-bar {background:#ffc35e; border-radius:8px;}
+#startup-bar:indeterminate {opacity:.65;}
+.startup-metrics {display:flex; align-items:center; justify-content:space-between; gap:12px; color:#aeb9c8; font-size:12px; line-height:1.8;}
+#startup-detail[dir="ltr"], #startup-files {unicode-bidi:isolate;}
+.startup-count {display:flex; gap:6px; align-items:center;}
+#startup-warning {margin:14px 0 0; color:#ffc35e; font-size:12px; line-height:1.8;}
+#startup-retry {margin-top:18px; font:inherit; color:#101722; background:#ffc35e; border:0; border-radius:8px; padding:8px 16px; cursor:pointer;}
+@media(max-width:450px){.startup-panel{padding:22px;}.startup-title{font-size:16px;}#startup-percent{font-size:23px;} .startup-brand{margin-bottom:24px;}}

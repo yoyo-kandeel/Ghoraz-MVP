@@ -31,6 +31,7 @@ const cabinGeo = extrude(cabinShape, 1.56, 0.14);
 const roofGeo = extrude(roofShape, 1.46, 0.1);
 const tyreGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 32).rotateZ(Math.PI / 2);
 const rimGeo = new THREE.CylinderGeometry(0.25, 0.25, 0.31, 24).rotateZ(Math.PI / 2);
+const lampGeo = new THREE.SphereGeometry(.5, 16, 8);
 const boxGeo = new THREE.BoxGeometry(1, 1, 1);
 
 const glass = new THREE.MeshPhysicalMaterial({
@@ -77,8 +78,8 @@ export function makeCar(color: number) {
   add(cabinGeo, glass);
   for (const x of [-0.4, 0.4]) add(boxGeo, seat, x, 1.2, -0.35).scale.set(0.5, 0.45, 0.18);
   for (const x of [-0.6, 0.6]) {
-    add(boxGeo, head, x, 0.68, 2.15).scale.set(0.4, 0.11, 0.08);
-    add(boxGeo, tail, x, 0.78, -2.13).scale.set(0.48, 0.1, 0.08);
+    add(lampGeo, head, x, 0.68, 2.15).scale.set(0.4, 0.11, 0.08);
+    add(lampGeo, tail, x, 0.78, -2.13).scale.set(0.48, 0.1, 0.08);
   }
   const wheels = [-0.82, 0.82].flatMap(x => [-1.4, 1.4].map(z => {
     const w = add(tyreGeo, tyre, x, 0.38, z, car);

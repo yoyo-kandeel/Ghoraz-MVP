@@ -170,9 +170,10 @@ export function createScene(startup?: StartupProgress) {
   function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean }) {
     const a = sim.previous, b = sim.player;
     const lerp = (p: number, q: number) => p + (q - p) * alpha;
+    const lerpAngle = (p: number, q: number) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * alpha;
     const z = lerp(a.z, b.z), x = lerp(a.x, b.x);
     player.car.position.set(x, 0, 0);
-    player.car.rotation.y = lerp(a.yaw, b.yaw);
+    player.car.rotation.y = lerpAngle(a.yaw, b.yaw);
     // ميلان الجسم في اللفة وأنوار الفرامل (شكل فقط)
     const roll = b.angularVel * Math.min(1, b.speedKmh / 100) * 0.06;
     player.body.rotation.z += (roll - player.body.rotation.z) * 0.15;
@@ -201,17 +202,17 @@ export function createScene(startup?: StartupProgress) {
         if (model) useModel(rig, model.url, [[1, 0], [2, 40]], c.spec.len, c.spec.wid);
       }
       // interpolation بين خطوتين: ده اللي بيمنع التقطيع في حركة المرور
-      const cx = lerp(c.px, c.x), cz = lerp(c.pz, c.z) - z, cyaw = lerp(c.pyaw, c.yaw);
+      const cx = lerp(c.px, c.x), cz = lerp(c.pz, c.z) - z, cyaw = lerpAngle(c.pyaw, c.yaw);
       rig.car.position.set(cx, 0, cz);
       rig.car.rotation.y = cyaw;
-      t.motion(rig, c.z, c.speed, (c.yaw - c.pyaw) * 60, dt);
+      t.motion(rig, c.travelled, Math.abs(c.speed), Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * 60, dt);
       t.lamps(c.spec, cx, cz, cyaw, { signal: c.signal, hazard: c.crashed || c.event === 'broken' || c.event === 'wrong', braking: c.braking, reverse: false, flash: false }, rig.car);
     });
     driftFx(sim.drifting, sim.spec, x, z, player.car.rotation.y, dt);
-    playerMotion(player, z, b.speedKmh / 3.6, b.angularVel, dt, input.steer);
+    playerMotion(player, lerp(a.travelled, b.travelled), b.speedKmh / 3.6, b.angularVel, dt, b.wheelAngle);
     playerLamps(sim.spec, x, 0, player.car.rotation.y, {
       signal: input.signal, hazard: input.hazard, flash: input.flash,
-      braking: input.brake > 0 && !b.isReversing, reverse: b.isReversing,
+      braking: b.brakePedal > .05 && !b.isReversing, reverse: b.isReversing,
     }, player.car);
     for (const {side,light} of headlights) {
       light.position.set(side*sim.spec.wid*.34,.68,sim.spec.len*.5);

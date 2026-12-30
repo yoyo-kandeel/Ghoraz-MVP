@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { makeCar } from './carModel';
+import { CARS } from './library';
+import { useModel } from './models';
+import { SPECS } from '../game/specs';
+import { createMotion } from './motion';
 import { random } from './surfaces';
 import { ROAD_HALF } from '../game/traffic';
 
@@ -113,7 +117,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     const rig = makeCar([0xe9e9ee, 0x3f7fd6, 0x8b919c, 0xd64545][i % 4]);
     rig.car.rotation.y = Math.PI;
     scene.add(rig.car);
-    return { rig, x: OPPOSITE + [-5.4, -1.8, 1.8, 5.4][i % 4], z: i * 70, speed: 22 + (i % 3) * 6 };
+    return { rig, model: '', distance: 0, motion: createMotion(), x: OPPOSITE + [-5.4, -1.8, 1.8, 5.4][i % 4], z: i * 70, speed: 22 + (i % 3) * 6 };
   });
 
   // رمل بيزحف مع الريح (كله على كارت الشاشة)
@@ -145,8 +149,19 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   return (playerZ: number, dt: number) => {
     updateMarks(playerZ);
     for (const s of scroll) s.o.position.z = wrap(s.z - playerZ);
-    for (const c of oncoming) {
+    for (const [i, c] of oncoming.entries()) {
+      if (!c.model && SPECS[0]?.id !== 'basic') {
+        const available = SPECS.filter(s => s.len < 7);
+        const spec = available[i % available.length];
+        const model = CARS.find(m => m.id === spec?.id);
+        if (model) {
+          c.model = spec.id;
+          void useModel(c.rig, model.url, [[2, 0]], spec.len, spec.wid);
+        }
+      }
       c.z -= c.speed * dt;
+      c.distance += c.speed * dt;
+      c.motion(c.rig, c.distance, c.speed, 0, dt);
       c.rig.car.position.set(c.x, 0, wrap(c.z - playerZ));
     }
     uniforms.wind.value = (uniforms.wind.value + dt * 2.5) % 30;

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { makeCar } from './carModel';
-import { registerSpec, specOf } from '../game/specs';
+import { registerSpec } from '../game/specs';
+import { physicsFor } from '../game/vehicleProfiles';
 import { rigWheels, type WheelRig } from './wheels';
 import type { StartupProgress } from '../ui/loading';
 
@@ -76,7 +77,7 @@ export async function measureCars<T extends { id: string; url: string }>(cars: T
     const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z) - 0.25; // من غير المرايات
     if (len < 2 || len > 14 || wid > 3.2) continue;
     // قاعدة المشروع: كل العربيات 1.9 × 4.4، والأتوبيس والنقل بمقاسهم الحقيقي
-    registerSpec(len < 6.5 ? { id: car.id, len: 4.4, wid: 1.9, mass: 1.6 } : { id: car.id, len, wid, mass: len < 7.5 ? 3 : 11 });
+    registerSpec(len < 6.5 && physicsFor(car.id).massKg < 5000 ? { id: car.id, len: 4.4, wid: 1.9, mass: physicsFor(car.id).massKg / 1000 } : { id: car.id, len, wid, mass: physicsFor(car.id).massKg / 1000 });
     usable.push(car);
   }
   return usable;

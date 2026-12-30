@@ -17,8 +17,8 @@ export function createMotion() {
     accel += (clamp((mps - speed) / Math.max(dt, 0.001), 15) - accel) * Math.min(1, 8 * dt);
     speed = mps;
     const target = input === undefined
-      ? clamp(Math.atan((2.8 * yawRate) / Math.max(mps, 4)) * 3, 0.5)
-      : (input * 0.5) / (1 + mps / 30);
+      ? clamp(Math.atan((2.8 * yawRate) / Math.max(mps, 4)) , 0.5)
+      : input;
     steer += (target - steer) * Math.min(1, 10 * dt);
     const r = spring(roll, clamp(yawRate * mps * 0.004, 0.06), dt);
     const p = spring(pitch, clamp(-accel * 0.0028, 0.035), dt);

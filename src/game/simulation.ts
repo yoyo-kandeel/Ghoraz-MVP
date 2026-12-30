@@ -1,5 +1,5 @@
 import { createInitialCarState, stepArcadeCarPhysics, type ArcadeCarState, type CarInputState } from './arcadeCarController';
-import { MVP_CAR_PHYSICS } from './constants';
+import { physicsFor } from './vehicleProfiles';
 import { NearMissTracker, type TrafficVehicleSample } from './nearMissTracker';
 import { halfExtents, overlap } from './collision';
 import { createEvents } from './events';
@@ -7,10 +7,6 @@ import { specOf } from './specs';
 import { ROAD_HALF, createTraffic, stepTraffic } from './traffic';
 
 export type DriveInput = CarInputState & { readonly flash?: boolean; readonly horn?: boolean };
-const MAX_YAW = 0.3;
-// كاوتش ماسك: من غير عوم، ولفة أهدى
-const HEAVY = { ...MVP_CAR_PHYSICS, lateralGrip: 24, steerRateRadPerSec: 1.5, highSpeedSteerFactor: 0.4 };
-
 export class Simulation {
   player: ArcadeCarState = createInitialCarState(1.8, 0, 0);
   previous = this.player;
@@ -20,20 +16,14 @@ export class Simulation {
   drifting = false;
   warning = '';
   private events = createEvents();
-  private steer = 0;
   readonly tracker = new NearMissTracker();
 
   setPlayerSpec(id: string): void { this.spec = specOf(id); }
 
   step(input: DriveInput, dt: number): void {
     this.previous = this.player;
-    // الدركسيون بيلف بالتدريج ويرجع أسرع شوية
-    const rate = (input.steer === 0 ? 8 : 4) * dt;
-    this.steer += Math.max(-rate, Math.min(rate, input.steer - this.steer));
-    let next = stepArcadeCarPhysics(this.player, { ...input, steer: this.steer }, dt, HEAVY);
-    let yaw = Math.max(-MAX_YAW, Math.min(MAX_YAW, next.yaw));
-    if (input.steer === 0 && !input.handbrake) yaw *= Math.exp(-5 * dt);
-    next = { ...next, yaw };
+    let next = stepArcadeCarPhysics(this.player, input, dt, physicsFor(this.spec.id));
+    const yaw = next.yaw;
 
     this.impact *= Math.exp(-5 * dt);
     this.tracker.update(dt, next.speedKmh);
@@ -55,7 +45,7 @@ export class Simulation {
           const j = (-1.25 * closing) / (1 / m1 + 1 / m2);
           const vx = next.vx + (j * hit.nx) / m1, vz = next.vz + (j * hit.nz) / m1;
           car.push -= (j * hit.nx) / m2;
-          car.speed = Math.max(0, car.speed - (j * hit.nz) / m2);
+          car.speed = car.event === 'wrong' ? Math.min(0, car.speed - (j * hit.nz) / m2) : Math.max(0, car.speed - (j * hit.nz) / m2);
           next = { ...next, vx, vz, speedKmh: Math.hypot(vx, vz) * 3.6,
             angularVel: next.angularVel + hit.nx * Math.min(1.5, -closing * 0.12) };
           if (-closing > 2 && !car.crashed) {
@@ -77,11 +67,11 @@ export class Simulation {
       }
     }
     const limit = ROAD_HALF - this.spec.wid / 2;
-    if (Math.abs(next.x) > limit) next = { ...next, x: Math.sign(next.x) * limit, vx: 0 };
+    if (Math.abs(next.x) > limit) next = { ...next, x: Math.sign(next.x) * limit, vx: 0, speedKmh: Math.abs(next.vz) * 3.6 };
     this.tracker.evaluateTrafficSamples(samples, next.speedKmh);
     // دريفت حقيقي: هاندبريك على سرعة، أو زاوية انزلاق واضحة (اللف العادي مش دريفت)
     const slip = Math.abs(Math.atan2(next.vx, Math.max(1, Math.abs(next.vz))) - next.yaw);
-    this.drifting = next.speedKmh > 30 && (input.handbrake || (next.speedKmh > 45 && slip > 0.2));
+    this.drifting = !next.isReversing && next.speedKmh > 30 && (input.handbrake || (next.speedKmh > 45 && slip > 0.2));
     this.player = next;
   }
 }

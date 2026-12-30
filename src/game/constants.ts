@@ -11,16 +11,15 @@ export interface NearMissTier {
 export interface ArcadeCarPhysicsConstants {
   readonly maxSpeedKmh: number;
   readonly reverseMaxSpeedKmh: number;
-  readonly accelerationForce: number;
+  readonly massKg: number;
+  readonly wheelPowerKw: number;
+  readonly tractionAccel: number;
   readonly brakeForce: number;
-  readonly reverseForce: number;
-  readonly coastDrag: number;
+  readonly wheelbase: number;
+  readonly lateralAccel: number;
+  readonly aeroDrag: number;
   readonly lateralGrip: number;
   readonly driftLateralGrip: number;
-  readonly steerRateRadPerSec: number;
-  readonly highSpeedSteerFactor: number;
-  readonly handbrakeYawBoost: number;
-  readonly handbrakeSpeedRetention: number;
   readonly collisionSpeedPenalty: number;
 }
 export interface NearMissAndEconomyConstants {
@@ -43,10 +42,10 @@ export interface HighwayAndSessionConstants {
 }
 
 export const MVP_CAR_PHYSICS: ArcadeCarPhysicsConstants = {
-  maxSpeedKmh: 245, reverseMaxSpeedKmh: 55, accelerationForce: 12, brakeForce: 48,
-  reverseForce: 22, coastDrag: 0.45, lateralGrip: 9.5, driftLateralGrip: 2.6,
-  steerRateRadPerSec: 2.35, highSpeedSteerFactor: 0.52, handbrakeYawBoost: 1.45,
-  handbrakeSpeedRetention: 0.94, collisionSpeedPenalty: 0.45,
+  maxSpeedKmh: 245, reverseMaxSpeedKmh: 35, massKg: 1900,
+  wheelPowerKw: 240, tractionAccel: 4.8, brakeForce: 8.8,
+  wheelbase: 2.9, lateralAccel: 4.2, aeroDrag: 0.00024,
+  lateralGrip: 9, driftLateralGrip: 2.4, collisionSpeedPenalty: 0.45,
 };
 
 export const NEAR_MISS_ECONOMY: NearMissAndEconomyConstants = {

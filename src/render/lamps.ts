@@ -7,7 +7,7 @@ interface Lamp { channel: Channel; side: number; on: (color: THREE.Color | null)
 const NAMES = /lamp|light|lens|indicator|blinker|signal|brake|tail|head|revers|led/i;
 const SKIP = /interior|cabin|dash|seat|sign(?!al)|route|screen|trunk|boot|plate/i;
 const AMBER = new THREE.Color(0xff8c00), RED = new THREE.Color(0xff1010), WHITE = new THREE.Color(0xfff6e0);
-const strip = new THREE.BoxGeometry(0.2, 0.05, 0.04);
+const strip = new THREE.BoxGeometry(0.13, 0.035, 0.02);
 
 function channelOf(label: string, m: THREE.MeshStandardMaterial, front: boolean): Channel | null {
   const c = m.emissive.getHex() ? m.emissive : m.color;
@@ -79,11 +79,19 @@ export function createLamps(_parent: THREE.Object3D) {
     const add = (channel: Channel, side: number, end: number, inset: number, y: number) => {
       const mat = new THREE.MeshBasicMaterial();
       const mesh = new THREE.Mesh(strip, mat);
-      const x = side * (spec.wid / 2 - inset);
-      ray.set(car.localToWorld(new THREE.Vector3(x, y, end * (spec.len / 2 + 1))),
-        new THREE.Vector3(0, 0, -end).transformDirection(car.matrixWorld));
-      const hit = ray.intersectObject(body, true)[0];
-      mesh.position.set(x, y, hit ? car.worldToLocal(hit.point.clone()).z + end * 0.025 : end * spec.len / 2);
+      // ندخل لجوه لحد ما طرف اللمبة الخارجي يبقى فعلاً على جسم العربية
+      const dir = new THREE.Vector3(0, 0, -end).transformDirection(car.matrixWorld);
+      let x = 0, z = (end * spec.len) / 2;
+      for (let extra = 0; extra <= 0.42; extra += 0.06) {
+        x = side * (spec.wid / 2 - inset - extra);
+        ray.set(car.localToWorld(new THREE.Vector3(x + side * 0.09, y, end * (spec.len / 2 + 1))), dir);
+        const hit = ray.intersectObject(body, true)[0];
+        if (hit && hit.distance < 1.6) {
+          z = car.worldToLocal(hit.point.clone()).z + end * 0.012;
+          break;
+        }
+      }
+      mesh.position.set(x, y, z);
       mesh.visible = false;
       car.add(mesh);
       extras.push(mesh);
@@ -93,7 +101,7 @@ export function createLamps(_parent: THREE.Object3D) {
       } });
     };
     const has = (c: Channel) => lamps.some(l => l.channel === c);
-    if (!has('turn')) for (const side of [-1, 1]) for (const end of [-1, 1]) add('turn', side, end, 0.14, 0.7);
+    if (!has('turn')) for (const side of [-1, 1]) for (const end of [-1, 1]) add('turn', side, end, 0.26, 0.7);
     if (!has('reverse')) for (const side of [-1, 1]) add('reverse', side, -1, 0.55, 0.6);
   }
 

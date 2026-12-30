@@ -2,9 +2,9 @@ import * as THREE from 'three';
 
 /** ليل / غروب / نهار: سماء وضباب وإضاءة. زر T بيبدل */
 const TIMES = [
-  { sky: ['#141b3c', '#5a3d6e', '#e8825a'], fog: 0xc4735f, hemi: 0.8, sun: 1.6, sunColor: 0xffb27a },
-  { sky: ['#02040c', '#0a1024', '#1b2444'], fog: 0x151c36, hemi: 0.45, sun: 0.35, sunColor: 0x9fb4ff },
-  { sky: ['#3f7fd0', '#8fbdea', '#dfe9f2'], fog: 0xd8d4c8, hemi: 1.3, sun: 2.4, sunColor: 0xfff4e0 },
+  { sky: ['#141b3c', '#5a3d6e', '#e8825a'], fog: 0xc4735f, hemi: 0.8, sun: 1.6, sunColor: 0xffb27a, env: 0.25 },
+  { sky: ['#02040c', '#0a1024', '#1b2444'], fog: 0x151c36, hemi: 0.45, sun: 0.35, sunColor: 0x9fb4ff, env: 0.16 },
+  { sky: ['#3f7fd0', '#8fbdea', '#dfe9f2'], fog: 0xd8d4c8, hemi: 1.3, sun: 2.4, sunColor: 0xfff4e0, env: 0.55 },
 ];
 
 export function createSky(scene: THREE.Scene) {
@@ -30,6 +30,7 @@ export function createSky(scene: THREE.Scene) {
     hemi.intensity = t.hemi;
     sun.intensity = t.sun;
     sun.color.set(t.sunColor);
+    scene.environmentIntensity = t.env; // لمعان الدهان على قد وقت اليوم
   };
   apply();
   addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat) { index = (index + 1) % TIMES.length; apply(); } });

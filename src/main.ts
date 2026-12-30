@@ -11,32 +11,63 @@ import { createFeedback } from './ui/feedback';
 const el = (id: string) => document.getElementById(id)!;
 const picker = el('car-picker') as HTMLSelectElement;
 
+// اللعبة تبدأ بعربيتك و3 عربيات مرور خفيفة، والباقي يتحمّل في الخلفية
+const STARTERS = ['panel-van', 'crew-van', 'passenger-van'];
+const DEFAULT_CAR = 'v12-grand-tourer';
+type Car = (typeof CARS)[number];
+
+const ready = new Map<string, Promise<boolean>>();
+/** يحمّل الموديل ويسجّل مقاسه مرة واحدة بس */
+function prepare(car: Car): Promise<boolean> {
+  let p = ready.get(car.id);
+  if (!p) {
+    p = measureCars([car], () => {}).then(usable => usable.length > 0);
+    ready.set(car.id, p);
+  }
+  return p;
+}
+
 async function start() {
+  let saved = '';
+  try { saved = localStorage.getItem('car') ?? ''; } catch { /* التخزين مقفول */ }
+  const byId = (id: string) => CARS.find(c => c.id === id);
+  const first = byId(saved) ?? byId(DEFAULT_CAR) ?? CARS[0];
+  const starters = [...new Set([first, ...STARTERS.map(byId)])].filter((c): c is Car => Boolean(c));
+
   const loading = document.createElement('div');
   loading.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;font-size:26px;background:#0b0e1c;z-index:5';
   document.body.appendChild(loading);
-  const usable = await measureCars(CARS, done => { loading.textContent = `جاري تحميل العربيات ${done} / ${CARS.length}`; });
+  let done = 0;
+  const show = () => { loading.textContent = `جاري التحميل ${done} / ${starters.length}`; };
+  show();
+  await Promise.all(starters.map(c => prepare(c).then(() => { done++; show(); })));
   loading.remove();
 
   const sim = new Simulation();
-  sim.traffic = createTraffic();
+  sim.traffic = createTraffic(); // المرور بيختار من اللي اتحمّل بس
   const keys = createKeyboard(), sound = createSoundEngine(), feedback = createFeedback(sound), render = createScene();
 
-  for (const c of usable) picker.add(new Option(c.name, c.id));
-  picker.hidden = usable.length === 0;
-  const choose = (id: string) => {
-    const car = usable.find(c => c.id === id) ?? usable[0];
+  for (const c of CARS) picker.add(new Option(c.name, c.id));
+  picker.hidden = CARS.length === 0;
+  let wanted = '';
+  const choose = async (car: Car | undefined) => {
     if (!car) return;
+    wanted = car.id;
     picker.value = car.id;
+    picker.blur();
+    const ok = await prepare(car);
+    if (!ok || wanted !== car.id) return; // اختار عربية تانية وهي بتتحمّل
     sim.setPlayerSpec(car.id);
     render.setCar(car.url, sim.spec.len, sim.spec.wid);
     try { localStorage.setItem('car', car.id); } catch { /* التخزين مقفول */ }
-    picker.blur();
   };
-  picker.addEventListener('change', () => choose(picker.value));
-  let saved = '';
-  try { saved = localStorage.getItem('car') ?? ''; } catch { /* التخزين مقفول */ }
-  choose(saved);
+  picker.addEventListener('change', () => void choose(byId(picker.value)));
+  void choose(first);
+
+  // الباقي واحد واحد علشان ما يزحمش الشبكة، وكل ما واحد يجهز يظهر في المرور
+  void (async () => {
+    for (const car of CARS) await prepare(car);
+  })();
 
   const muteButton = el('mute');
   const toggleMute = () => { muteButton.textContent = sound.toggleMute() ? '🔇' : '🔊'; muteButton.blur(); };

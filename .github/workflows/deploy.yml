@@ -18,8 +18,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout original game
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -27,16 +29,52 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Build original game
+        run: |
+          npm ci
+          npm run build
+          mkdir -p "$RUNNER_TEMP/ghoraz-pages/original"
+          cp -a dist/. "$RUNNER_TEMP/ghoraz-pages/original/"
 
-      - name: Build project
-        run: npm run build
+      - name: Checkout realistic edition
+        uses: actions/checkout@v4
+        with:
+          ref: Ghoraz-MVP-realistic
+          path: realistic-src
+          persist-credentials: false
 
-      - name: Upload artifact
+      - name: Build realistic edition
+        working-directory: realistic-src
+        run: |
+          npm ci
+          npm run build
+          cp -a dist/. "$RUNNER_TEMP/ghoraz-pages/"
+
+      - name: Verify compiled entry points
+        run: |
+          node --input-type=module <<'NODE'
+          import { existsSync, readFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          const root = join(process.env.RUNNER_TEMP, 'ghoraz-pages');
+          for (const page of [root, join(root, 'original')]) {
+            const html = readFileSync(join(page, 'index.html'), 'utf8');
+            const module = html.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
+            if (!module?.startsWith('./assets/') || !existsSync(join(page, module))) {
+              throw new Error('Missing compiled JavaScript for ' + page);
+            }
+          }
+          if (!existsSync(join(root, 'realistic', 'kloppenheim_06_puresky.hdr'))) {
+            throw new Error('Missing realistic edition assets');
+          }
+          NODE
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload built pages only
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "./dist"
+          path: ${{ runner.temp }}/ghoraz-pages
 
   deploy:
     environment:

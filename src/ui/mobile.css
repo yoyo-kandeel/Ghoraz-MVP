@@ -62,3 +62,22 @@ body.touch-mode {overscroll-behavior:none;--safe-left:max(10px,env(safe-area-ins
  .touch-pedals button {width:40px}
  .touch-arrows button {width:50px}
 }
+/* Keep the centre of the chase view clear: instruments must never cover the car. */
+@media (orientation:portrait) {
+ .touch-mode #speedo {top:calc(var(--safe-top) + 110px);bottom:auto;left:auto;right:var(--safe-right);transform:none;min-width:68px;padding:5px 8px}
+ .touch-mode #speed {font-size:30px}
+ .touch-mode #speedo #rpm-label {font-size:8px}
+ .touch-mode #road-status,.touch-mode #status {width:40%;left:50%;transform:translateX(-50%)}
+}
+@media (orientation:landscape) and (max-height:550px) {
+ .touch-tools {top:var(--safe-top);bottom:auto;left:calc(var(--safe-left) + 116px);transform:none;gap:3px}
+ .touch-tools button {width:clamp(29px,5vw,46px);height:40px;border-radius:9px}
+ #touch-drive .touch-tools b {font-size:16px}
+ #touch-drive .touch-tools span {font-size:9px}
+ .touch-mode #speedo {display:grid;grid-template-columns:auto auto auto;align-items:center;gap:0 6px;min-width:110px;padding:5px 9px}
+ .touch-mode #speedo #speed {font-size:29px}
+ .touch-mode #speedo br {display:none}
+ .touch-mode #speedo #gear {margin:0;padding:0 7px}
+ .touch-mode #speedo .track {grid-column:1/3;margin:1px 0 0}
+ .touch-mode #speedo #rpm-label {grid-column:3;white-space:nowrap;font-size:8px}
+}

@@ -109,9 +109,10 @@ export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, sta
     });
   };
   const ready = apply();
-  addEventListener('keydown', e => { if (e.code === 'KeyT' && !e.repeat) { index = (index + 1) % TIMES.length; apply(); } });
+  const cycle=()=>{index=(index+1)%TIMES.length;void apply();};
+  addEventListener('keydown',e=>{if(e.code==='KeyT'&&!e.repeat&&!document.body.classList.contains('garage-open'))cycle();});
   return {
-    ready,
+    ready,cycle,
     get night() { return index === 1; },
     update(x: number) {
       // Texel-snapped, small shadow volume follows the car instead of the infinite road.

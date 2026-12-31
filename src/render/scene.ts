@@ -13,6 +13,11 @@ import { createWorld } from './world';
 import { createSky } from './sky';
 import type { Simulation } from '../game/simulation';
 import { ROAD_HALF } from '../game/traffic';
+import { projectX, tangent } from '../game/roadNetwork';
+import { createRoadNetwork } from './roadNetwork';
+import { createSpecialTraffic } from './specialTraffic';
+import { createCustomization } from './customization';
+import { SPECIAL_SPECS } from '../game/traffic';
 import { HIGHWAY_DEFAULTS } from '../game/constants';
 import type { StartupProgress } from '../ui/loading';
 
@@ -62,45 +67,10 @@ export function createScene(startup?: StartupProgress) {
   const desert = createDesert(startup);
   scene.add(desert.group, desert.distant);
   const asphalt = surface('asphalt_02', [(ROAD_HALF*2+1.6)/3, 200], Math.min(8, renderer.capabilities.getMaxAnisotropy()),startup);
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+1.6,600).rotateX(-Math.PI/2), asphalt.material);
-  road.position.set(0,0,200); road.receiveShadow=true; scene.add(road);
-  const white = pbr(0xdedbd1,.89), yellow = pbr(0xe5ae38,.86), steel = pbr(0x8b939b,0.46,.82);
-  const reflect = pbr(0xd5c3a0,.35,.15);
-  for (const side of [-1, 1]) {
-    box(scene, 0.18, 0.02, 600, yellow, side * (ROAD_HALF + 0.15), 0.01, 200);
-    const rail = box(scene, .16, .32, 600, steel, side * (ROAD_HALF + .9), .65, 200);
-    rail.receiveShadow = true;
-  }
-
-  // كل ما يتحرك مع الطريق يتسجل هنا بموقعه الأصلي
-  const scroll: { o: THREE.Object3D; z: number }[] = [];
-  const move = (o: THREE.Object3D, z: number) => { scene.add(o); scroll.push({ o, z }); return o; };
-
-  const markTexture=canvasTexture(64,64,g=>{
-    g.fillStyle='#ddd';g.fillRect(0,0,64,64);
-    for(let i=0;i<850;i++){g.fillStyle=i%3?'#aaa':'#777';g.globalAlpha=.14+Math.random()*.24;g.fillRect(Math.random()*64,Math.random()*64,1+Math.random()*2,1+Math.random()*3);}
-  });
-  white.map=markTexture;yellow.map=markTexture;
-  const posts=new THREE.InstancedMesh(unit,steel,120);
-  const reflectors=new THREE.InstancedMesh(unit,reflect,120);
-  const marks=new THREE.InstancedMesh(unit,white,(HIGHWAY_DEFAULTS.laneCount-1)*30);
-  const tmp=new THREE.Object3D();
-  function instance(mesh:THREE.InstancedMesh,i:number,x:number,y:number,z:number,w:number,h:number,l:number){
-    tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.updateMatrix();mesh.setMatrixAt(i,tmp.matrix);
-  }
-  for(const mesh of [posts,reflectors,marks]) { mesh.frustumCulled=false;mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);scene.add(mesh); }
-  const updateRoadside=(z:number)=>{
-    let i=0;
-    for(let j=0;j<60;j++)for(const side of [-1,1]){
-      const x=side*(ROAD_HALF+.9), p=wrap(j*5-z);
-      instance(posts,i,x,.425,p,.14,.85,.18);
-      instance(reflectors,i++,x,.72,p-.105,.19,.09,.08);
-    }
-    i=0;
-    for(let lane=1;lane<HIGHWAY_DEFAULTS.laneCount;lane++)for(let j=0;j<30;j++)
-      instance(marks,i++,-ROAD_HALF+lane*HIGHWAY_DEFAULTS.laneWidthMeters,.01,wrap(j*10-z),.15,.02,4);
-    for(const mesh of [posts,reflectors,marks])mesh.instanceMatrix.needsUpdate=true;
-  };
+  const updateRoad = createRoadNetwork(scene,asphalt.material);
+  const steel=pbr(0x8b939b,.46,.82);
+  const scroll: {o:THREE.Object3D;z:number}[]=[];
+  const move=(o:THREE.Object3D,z:number)=>{scene.add(o);scroll.push({o,z});return o;};
   const lightMap=canvasTexture(128,128,g=>{
     const grad=g.createRadialGradient(64,64,0,64,64,64);
     grad.addColorStop(0,'rgba(255,214,153,.46)');grad.addColorStop(.35,'rgba(255,214,153,.24)');grad.addColorStop(1,'rgba(255,214,153,0)');
@@ -148,15 +118,16 @@ export function createScene(startup?: StartupProgress) {
   const world = createWorld(scene, asphalt.material);
 
   const player = makeCar(0xf2b705);
+  const customization=createCustomization(player.car);
   scene.add(player.car);
   const draw = createEffects(renderer, scene, camera, ROAD_HALF * 2);
   const colors = [0xd64545, 0x3f7fd6, 0xe9e9ee, 0x2f9e75, 0x8b919c];
-  const traffic: { rig: ReturnType<typeof makeCar>; lamps: ReturnType<typeof createLamps>; spec: string; motion: ReturnType<typeof createMotion> }[] = [];
+  const traffic: { rig: ReturnType<typeof makeCar>; lamps: ReturnType<typeof createLamps>; spec: string; motion: ReturnType<typeof createMotion>; special?:ReturnType<typeof createSpecialTraffic> }[] = [];
   const playerMotion = createMotion();
   const driftFx = createDriftFx(scene);
   const cockpit = createCockpit();
-  let last = performance.now(), view = 0;
-  addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat) view = (view + 1) % 4; });
+  let last = performance.now(), view = 0, garageAngle:number|null=null;
+  addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && garageAngle===null) view = (view + 1) % 4; });
   const playerLamps = createLamps(scene);
   const headlights = [-1,1].map(side => {
     const light = new THREE.SpotLight(0xfff0d0,0,75,Math.PI/7,.65,1.7);
@@ -173,7 +144,7 @@ export function createScene(startup?: StartupProgress) {
     const lerpAngle = (p: number, q: number) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * alpha;
     const z = lerp(a.z, b.z), x = lerp(a.x, b.x);
     player.car.position.set(x, 0, 0);
-    player.car.rotation.y = lerpAngle(a.yaw, b.yaw);
+    player.car.rotation.y = lerpAngle(a.yaw, b.yaw)+tangent(z);
     // ميلان الجسم في اللفة وأنوار الفرامل (شكل فقط)
     const roll = b.angularVel * Math.min(1, b.speedKmh / 100) * 0.06;
     player.body.rotation.z += (roll - player.body.rotation.z) * 0.15;
@@ -191,6 +162,7 @@ export function createScene(startup?: StartupProgress) {
       const t = traffic[i], rig = t.rig;
       if (t.spec !== c.spec.id) {
         t.spec = c.spec.id;
+        if(t.special){rig.car.remove(t.special.root);t.special.dispose();t.special=undefined;}
         if (rig.car.userData.model) rig.car.remove(rig.car.userData.model);
         rig.car.userData.model = null;
         rig.car.userData.wanted = '';
@@ -198,18 +170,23 @@ export function createScene(startup?: StartupProgress) {
         rig.wheels.length = 4;
         for (const w of rig.wheels) w.visible = true;
         rig.car.scale.set(c.spec.wid / 1.86, 1, c.spec.len / 4.4);
-        const model = CARS.find(m => m.id === c.spec.id) ?? CARS[i % CARS.length];
-        if (model) useModel(rig, model.url, [[1, 0], [2, 40]], c.spec.len, c.spec.wid);
+        const special=SPECIAL_SPECS.some(s=>s.id===c.spec.id);
+        if(special){
+          rig.car.scale.setScalar(1);rig.body.visible=false;for(const w of rig.wheels)w.visible=false;
+          t.special=createSpecialTraffic(c.spec.id);rig.car.add(t.special.root);
+        }else{const model=CARS.find(m=>m.id===c.spec.id)??CARS[i%CARS.length];if(model)void useModel(rig,model.url,[[1,0],[2,40]],c.spec.len,c.spec.wid);}
       }
       // interpolation بين خطوتين: ده اللي بيمنع التقطيع في حركة المرور
-      const cx = lerp(c.px, c.x), cz = lerp(c.pz, c.z) - z, cyaw = lerpAngle(c.pyaw, c.yaw);
+      const absZ=lerp(c.pz,c.z),cx=projectX(lerp(c.px,c.x),absZ,z),cz=absZ-z,cyaw=lerpAngle(c.pyaw,c.yaw)+tangent(absZ);
       rig.car.position.set(cx, 0, cz);
       rig.car.rotation.y = cyaw;
+      t.special?.update(c);
       t.motion(rig, c.travelled, Math.abs(c.speed), Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * 60, dt);
-      t.lamps(c.spec, cx, cz, cyaw, { signal: c.signal, hazard: c.crashed || c.event === 'broken' || c.event === 'wrong', braking: c.braking, reverse: false, flash: false }, rig.car);
+      t.lamps(c.spec, cx, cz, cyaw, { signal: c.signal, hazard: c.crashed || ['broken','wrong','parked','accident','stop'].includes(c.event??''), braking: c.braking, reverse: false, flash: false }, rig.car);
     });
-    driftFx(sim.drifting, sim.spec, x, z, player.car.rotation.y, dt);
+    driftFx(sim.drifting || sim.shoulder, sim.spec, x, z, lerpAngle(a.yaw,b.yaw), dt);
     playerMotion(player, lerp(a.travelled, b.travelled), b.speedKmh / 3.6, b.angularVel, dt, lerp(a.wheelAngle, b.wheelAngle));
+    customization(sim.tuning,sim.spec,b.speedKmh,sim.drifting,now/1000);
     playerLamps(sim.spec, x, 0, player.car.rotation.y, {
       signal: input.signal, hazard: input.hazard, flash: input.flash,
       braking: b.brakePedal > .05 && !b.isReversing, reverse: b.isReversing,
@@ -222,20 +199,23 @@ export function createScene(startup?: StartupProgress) {
     asphalt.update(z, 3);
     sky.update(x);
     for (const f of lightFixtures) { f.pool.visible = sky.night; f.bulb.emissiveIntensity = sky.night ? 4 : 0; }
-    updateRoadside(z);
-    for (const s of scroll) s.o.position.z = wrap(s.z - z);
+    updateRoad(z);
+    for (const s of scroll) {const rel=wrap(s.z-z);s.o.position.set(projectX(0,z+rel,z),0,rel);s.o.rotation.y=tangent(z+rel);}
 
     // كاميرا سينمائية: V بيبدل بين المطاردة، والواطية، والجانبية
     const [cx, cy, cz, lz, base] = [[0, 2.7, -8.2, 9, 50], [1.3, 1.1, -6.2, 12, 55], [6.5, 1.8, -5, 3, 44], [0, 0, 0, 0, 66]][view];
     const fov = base + Math.min(1, b.speedKmh / 240) * 14;
-    camera.fov += (fov - camera.fov) * Math.min(1, 3 * dt);
+    camera.fov += ((garageAngle!==null?50:fov) - camera.fov) * Math.min(1, 3 * dt);
+    camera.filmOffset=garageAngle!==null&&innerWidth>720?9:0;
     camera.updateProjectionMatrix();
     camX += (x - camX) * (1 - Math.exp(-10 * dt));
     const shake = sim.impact * 0.3 + Math.max(0, b.speedKmh - 120) * 0.00012;
     const extra = Math.max(0, sim.spec.len - 4.6); // العربية الطويلة محتاجة كاميرا أبعد وأعلى
-    camera.position.set(camX + cx + (Math.random() - 0.5) * shake, cy + extra * 0.4 + (Math.random() - 0.5) * shake, cz - extra * 0.9);
-    camera.lookAt(camX * 0.9 + Math.sin(player.car.rotation.y) * (sim.drifting ? 6 : 3), 1, lz);
-    const inside = view === 3;
+    const yaw=player.car.rotation.y;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9;
+    camera.position.set(camX+cx*cos+back*sin+(Math.random()-.5)*shake,cy+extra*.4+(Math.random()-.5)*shake,-cx*sin+back*cos);
+    camera.lookAt(camX+sin*lz,1,cos*lz);
+    const inside = view === 3 && garageAngle===null;
     const cabin = cockpit(inside, sim.spec, player.car, lerp(a.wheelAngle, b.wheelAngle));
     const near = inside ? 0.03 : 0.1;
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
@@ -244,10 +224,16 @@ export function createScene(startup?: StartupProgress) {
       camera.position.set(cabin.eye.x + j(), cabin.eye.y + j(), cabin.eye.z);
       camera.lookAt(cabin.look);
     }
+    if(garageAngle!==null){
+      const radius=Math.max(5,sim.spec.len*1.35),g=garageAngle+player.car.rotation.y;
+      camera.position.set(x+Math.sin(g)*radius,Math.max(2,sim.spec.len*.42),Math.cos(g)*radius);
+      camera.lookAt(x,innerWidth<=600?-.7:Math.max(.7,sim.spec.len*.15),0);
+    }
+    document.body.classList.toggle('cockpit',inside);
     world(z, dt);
     desert.update(z);
     draw(z, inside ? 0 : b.speedKmh);
   }
 
-  return Object.assign(render, { setCar, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
+  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:draw.setQuality, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
 }

@@ -6,6 +6,7 @@ import { SPECS } from '../game/specs';
 import { createMotion } from './motion';
 import { random } from './surfaces';
 import { ROAD_HALF } from '../game/traffic';
+import { projectX,tangent } from '../game/roadNetwork';
 
 const SPAN = 600, OPPOSITE = 24; // مركز الاتجاه الراجع (+X = شمال الشاشة)
 const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 60;
@@ -28,22 +29,6 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     return g;
   };
   const concrete = std(0xb9b2a6), steel = std(0x8d949f, 0.35, 1), white = std(0xe8e4da), band = std(0x1b2b3d, 0.15, 0.8);
-
-  // الاتجاه الراجع وحاجز خرساني على ناحيته
-  const oppositeRoad=new THREE.Mesh(new THREE.PlaneGeometry(ROAD_HALF*2+1.6,600).rotateX(-Math.PI/2),asphalt);
-  oppositeRoad.position.set(OPPOSITE,0,200); oppositeRoad.receiveShadow=true; scene.add(oppositeRoad);
-  box(scene, 0.5, 0.8, 700, concrete, OPPOSITE - ROAD_HALF - 1.2, 0.4, 250);
-  const paint = new THREE.MeshBasicMaterial({ color: 0xd8d8d8 });
-  const laneMarks=new THREE.InstancedMesh(unit,paint,180), dummy=new THREE.Object3D();
-  laneMarks.frustumCulled=false; laneMarks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(laneMarks);
-  dummy.scale.set(.14,.02,4);
-  const updateMarks=(z:number)=>{
-    let i=0;
-    for(let j=0;j<60;j++)for(const x of [-3.6,0,3.6]){
-      dummy.position.set(OPPOSITE+x,.01,wrap(j*10-z));dummy.updateMatrix();laneMarks.setMatrixAt(i++,dummy.matrix);
-    }
-    laneMarks.instanceMatrix.needsUpdate=true;
-  };
 
   // مباني على مجموعات، وبينها صحراء مفتوحة
   const tower = (x: number, z: number, w: number, h: number) => {
@@ -69,7 +54,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   };
   const glassGeo = new THREE.CylinderGeometry(4, 5, 34, 24);
   for (const [z, side] of [[60, -1], [240, 1], [420, -1]] as const) {
-    const x = side < 0 ? -28 : 44;
+    const x = side < 0 ? -43 : 48;
     tower(x, z, 9, 24);
     tower(x + side * 14, z + 22, 12, 36);
     const g = move(z + 44);
@@ -108,18 +93,9 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   });
 
   const bridge = move(330);
-  for (const x of [-11, 11, 33]) box(bridge, 1.4, 8, 2, concrete, x, 4);
-  box(bridge, 47, 1.2, 6, concrete, 11, 8.6);
-  box(bridge, 47, 0.9, 0.25, steel, 11, 9.6, -2.9);
-  for (const side of [-1, 1]) box(scene, 0.35, 0.18, 700, white, side * (ROAD_HALF + 0.65), 0.07, 250);
-
-  const oncoming = Array.from({ length: 7 }, (_, i) => {
-    const rig = makeCar([0xe9e9ee, 0x3f7fd6, 0x8b919c, 0xd64545][i % 4]);
-    rig.car.rotation.y = Math.PI;
-    scene.add(rig.car);
-    return { rig, model: '', distance: 0, motion: createMotion(), x: OPPOSITE + [-5.4, -1.8, 1.8, 5.4][i % 4], z: i * 70, speed: 22 + (i % 3) * 6 };
-  });
-
+  for (const x of [-31, 12, 36]) box(bridge, 1.4, 8, 2, concrete, x, 4);
+  box(bridge, 70, 1.2, 6, concrete, 2, 8.6);
+  box(bridge, 70, 0.9, 0.25, steel, 2, 9.6, -2.9);
   // رمل بيزحف مع الريح (كله على كارت الشاشة)
   const pos = new Float32Array(900 * 3);
   for (let i = 0; i < pos.length; i += 3) pos.set([Math.random() * 30, Math.random() ** 3 * 0.8, Math.random() * 100], i);
@@ -147,23 +123,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   scene.add(sand);
 
   return (playerZ: number, dt: number) => {
-    updateMarks(playerZ);
-    for (const s of scroll) s.o.position.z = wrap(s.z - playerZ);
-    for (const [i, c] of oncoming.entries()) {
-      if (!c.model && SPECS[0]?.id !== 'basic') {
-        const available = SPECS.filter(s => s.len < 7);
-        const spec = available[i % available.length];
-        const model = CARS.find(m => m.id === spec?.id);
-        if (model) {
-          c.model = spec.id;
-          void useModel(c.rig, model.url, [[2, 0]], spec.len, spec.wid);
-        }
-      }
-      c.z -= c.speed * dt;
-      c.distance += c.speed * dt;
-      c.motion(c.rig, c.distance, c.speed, 0, dt);
-      c.rig.car.position.set(c.x, 0, wrap(c.z - playerZ));
-    }
+    for(const s of scroll){const rel=wrap(s.z-playerZ);s.o.position.set(projectX(0,playerZ+rel,playerZ),0,rel);s.o.rotation.y=tangent(playerZ+rel);}
     uniforms.wind.value = (uniforms.wind.value + dt * 2.5) % 30;
     uniforms.travel.value = playerZ % 100;
   };

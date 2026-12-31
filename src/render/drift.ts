@@ -1,20 +1,21 @@
 import * as THREE from 'three';
 import type { CarSpec } from '../game/specs';
+import { projectX, tangent } from '../game/roadNetwork';
 
 /** دخان وآثار كاوتش من مجموعة ثابتة بتتعاد (من غير تسريب ذاكرة) */
 export function createDriftFx(scene: THREE.Scene) {
   const markGeo = new THREE.PlaneGeometry(0.3, 1.3).rotateX(-Math.PI / 2);
   const markMat = new THREE.MeshBasicMaterial({ color: 0x050506, transparent: true, opacity: 0.55, depthWrite: false });
   const marks = Array.from({ length: 240 }, () => {
-    const m = new THREE.Mesh(markGeo, markMat);
+    const m = new THREE.Mesh(markGeo, markMat.clone());
     m.visible = false;
     scene.add(m);
-    return { m, z: 0 };
+    return { m, x:0,z: 0,life:0,yaw:0 };
   });
   const smoke = Array.from({ length: 50 }, () => {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xbfc3cc, transparent: true, opacity: 0, depthWrite: false }));
     scene.add(s);
-    return { s, z: 0, life: 0 };
+    return { s,x:0,z: 0, life: 0 };
   });
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -35,20 +36,20 @@ export function createDriftFx(scene: THREE.Scene) {
         const wx = x + lx * Math.cos(yaw) + lz * Math.sin(yaw);
         const wz = z - lx * Math.sin(yaw) + lz * Math.cos(yaw);
         const mark = marks[nextMark++ % marks.length];
-        mark.z = wz;
+        mark.z = wz;mark.x=wx;mark.life=12;mark.yaw=yaw;
         mark.m.visible = true;
         mark.m.position.set(wx, 0.028, 0);
         mark.m.rotation.y = yaw;
         const puff = smoke[nextSmoke++ % smoke.length];
-        puff.z = wz;
+        puff.z = wz;puff.x=wx;
         puff.life = 1;
         puff.s.position.set(wx, 0.35, 0);
       }
     }
-    for (const mark of marks) mark.m.position.z = mark.z - z;
+    for (const mark of marks){mark.life=Math.max(0,mark.life-dt);mark.m.visible=mark.life>0;mark.m.material.opacity=.55*Math.min(1,mark.life/3);mark.m.position.set(projectX(mark.x,mark.z,z),.028,mark.z-z);mark.m.rotation.y=mark.yaw+tangent(mark.z);}
     for (const p of smoke) {
       p.life = Math.max(0, p.life - dt * 1.3);
-      p.s.position.z = p.z - z;
+      p.s.position.z = p.z - z;p.s.position.x=projectX(p.x,p.z,z);
       p.s.position.y += dt * 0.8;
       p.s.scale.setScalar(0.6 + (1 - p.life) * 2.2);
       p.s.material.opacity = p.life * 0.4;

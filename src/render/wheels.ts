@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export interface WheelRig { steer: THREE.Group; spin: THREE.Group; radius: number; front: boolean }
 
-const IS_WHEEL = /wheel|tyre|tire/i, NOT_ROAD = /steering|arch|well|spare|house/i;
+const IS_WHEEL = /wheel|tyre|tire/i, NOT_ROAD = /steering|arch|well|spare|house|^col_|collision/i;
 
 /** لكل عجلة: محور توجيه (Y) جواه محور دوران (X) جواه موديل العجلة نفسه */
 export function rigWheels(root: THREE.Group): WheelRig[] {

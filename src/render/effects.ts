@@ -75,7 +75,7 @@ export function createEffects(
   addEventListener('resize', resize);
   resize();
 
-  let enabled = true;
+  let enabled = true, adaptive = true;
   let average = 16.7, last = performance.now(), count = 0;
   const reduce = () => {
     if (renderer.shadowMap.enabled && quality >= 1) {
@@ -92,16 +92,17 @@ export function createEffects(
     dust.visible = enabled;
   });
 
-  return (travel: number, speedKmh: number) => {
+  const draw = (travel: number, speedKmh: number) => {
     const now=performance.now(), elapsed=now-last;last=now;
     average=average*.94+Math.min(elapsed,120)*.06;
-    if(++count%45===0 && average>34 && quality>.61) reduce();
+    if(adaptive && ++count%45===0 && average>34 && quality>.61) reduce();
     // Keep the main lighting and HDR reflections even on a slow GPU.
     if (!enabled || (quality<=.61 && average>65)) return renderer.render(scene, camera);
     (dust.material as THREE.ShaderMaterial).uniforms.travel.value = travel % 900;
     blur.uniforms.strength.value = Math.max(0, Math.min(1, (speedKmh - 100) / 140)) * 0.015;
     composer.render();
   };
+  return Object.assign(draw,{setQuality:(mode:'auto'|'high'|'low')=>{adaptive=mode==='auto';quality=mode==='low'?.65:Math.min(devicePixelRatio,1.5);enabled=mode!=='low';dust.visible=enabled;renderer.setPixelRatio(quality);composer.setPixelRatio(quality);}});
 }
 
 /** Volumetric Light (خدعة): مخروط شفاف بيتجمع نوره */

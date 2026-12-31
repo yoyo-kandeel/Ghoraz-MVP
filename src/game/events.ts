@@ -1,50 +1,41 @@
-import { rand, type TrafficCar } from './traffic';
-
-/** أحداث عشوائية على عربيات موجودة، ويرجع رسالة التحذير للاعب */
-export function createEvents() {
-  let timer = 8;
-  return (cars: TrafficCar[], playerZ: number, dt: number): string => {
-    timer -= dt;
-    if (timer <= 0) {
-      timer = 9 + rand() * 9;
-      const far = cars.filter(c => !c.event && !c.crashed && c.signal === 0 && c.z - playerZ > 130);
-      const car = far[Math.floor(rand() * far.length)];
-      if (car) {
-        const kind = (['broken', 'brake', 'wrong'] as const)[Math.floor(rand() * 3)];
-        car.event = kind;
-        car.think = Infinity;          // مش هيغير حارة من نفسه
-        car.left = 3;
-        car.normal = car.cruise;
-        car.cruise = kind === 'broken' ? 0 : kind === 'brake' ? 7 : -18;
-        if (kind === 'wrong') {
-          car.speed = car.cruise;
-          car.yaw = car.pyaw = Math.PI;
-          car.signal = 0;
-          car.from = car.lane;
-          car.lateralSpeed = 0;
+import { rand, spawnCar, SPECIAL_SPECS, type TrafficCar, type TrafficEvent } from './traffic';
+import { ROADS, routeAt } from './roadNetwork';
+export type ChaosLevel='calm'|'normal'|'chaos';
+const messages:Partial<Record<TrafficEvent,string>>={wrong:'خلي بالك! مركبة عكس الاتجاه',broken:'سيارة عطلانة أمامك',parked:'سيارة متوقفة أمامك',accident:'حادث وتكدس أمامك',stop:'منطقة توقف أمامك',camel:'انتبه: جمل يعبر الطريق',brake:'مرور متباطئ أمامك'};
+export function createEvents(){
+  let timer=8,elapsed=0,last:TrafficEvent|undefined;
+  return (cars:TrafficCar[],playerZ:number,dt:number,playerX=0,dir=1,level:ChaosLevel='normal'):string=>{
+    elapsed+=dt;timer-=dt;
+    const route=routeAt(playerX);
+    if(timer<=0){
+      timer=(level==='calm'?22:level==='chaos'?7:13)*(1+rand()*.5)/Math.min(1.6,1+elapsed/480);
+      const far=cars.filter(c=>c.route===route&&!c.event&&!c.crashed&&!c.signal&&!c.turn&&(c.z-playerZ)*dir>150&&(c.z-playerZ)*dir<370);
+      const car=far[Math.floor(rand()*far.length)];
+      const kinds:TrafficEvent[]=['broken','brake','parked','accident','stop','camel',...(route==='main'?['wrong' as const]:[])];
+      const options=kinds.filter(k=>k!==last&&(level!=='calm'||k==='brake'||k==='parked'||k==='broken'));
+      const kind=options[Math.floor(rand()*options.length)];
+      if(car&&kind&&!cars.some(c=>c.event&&Math.abs(c.z-car.z)<85&&c.route===route)){
+        last=kind;
+        if(kind==='camel'&&route==='main'){
+          const animal=spawnCar(car.lane,car.z,route,SPECIAL_SPECS[2]);
+          animal.x=animal.px=-8;animal.speed=animal.cruise=0;animal.event='camel';animal.lateralSpeed=1.5;animal.left=1;animal.yaw=animal.pyaw=Math.PI/2;
+          cars[cars.indexOf(car)]=animal;
+        }else{
+          car.event=kind==='camel'?'brake':kind;car.think=Infinity;car.left=kind==='stop'?5:3;car.normal=car.cruise;
+          car.cruise=kind==='wrong'?-18:kind==='brake'||kind==='camel'?ROADS[route].direction*7:0;
+          if(kind==='wrong'){car.speed=car.cruise;car.yaw=car.pyaw=Math.PI;car.signal=0;car.from=car.lane;car.lateralSpeed=0;}
+          if(kind==='accident'){
+            const other=far.find(c=>c!==car&&c.lane===car.lane&&Math.abs(c.z-car.z)<55);
+            if(other){other.event='accident';other.cruise=0;other.think=Infinity;}
+          }
         }
       }
     }
-    let warning = '';
-    for (const car of cars) {
-      if (car.event === 'brake' && car.speed < 9 && (car.left -= dt) <= 0) {
-        car.event = undefined;
-        car.cruise = car.normal;
-        car.think = 4;
-      }
-      if (car.event === 'wrong' && !car.crashed) {
-        // يهرب من العربيات اللي في وشه
-        const blocked = (lane: number) => cars.some(o => o !== car && (o.lane === lane || o.from === lane) && car.z - o.z > -12 && car.z - o.z < 50);
-        if (blocked(car.lane)) {
-          const free = [0, 1, 2, 3].filter(l => !blocked(l)).sort((a, b) => Math.abs(a - car.lane) - Math.abs(b - car.lane))[0];
-          if (free !== undefined) car.lane = car.from = free;
-        }
-      }
-      const ahead = car.z - playerZ;
-      if (ahead > 0 && ahead < 140) {
-        if (car.event === 'wrong') warning = 'خلي بالك! عربية ماشية عكس الاتجاه';
-        else if (car.event === 'broken' && !warning) warning = 'عربية عطلانة قدامك';
-      }
+    let warning='',nearest=Infinity;
+    for(const c of cars){
+      if((c.event==='brake'||c.event==='stop')&&Math.abs(c.speed)<9&&(c.left-=dt)<=0){c.event=undefined;c.cruise=c.normal;c.think=4;}
+      const ahead=(c.z-playerZ)*dir;
+      if(c.route===route&&c.event&&ahead>0&&ahead<170&&ahead<nearest){nearest=ahead;warning=messages[c.event]??'';}
     }
     return warning;
   };

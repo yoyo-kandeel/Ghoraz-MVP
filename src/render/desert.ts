@@ -24,7 +24,7 @@ export function createDesert(startup?: StartupProgress) {
   const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
     new THREE.MeshStandardMaterial({color:0xc0a281,roughness:.98,flatShading:true}),270);
   for(let i=0;i<90;i++){
-    const sign=rand()>.5?1:-1, x=sign*(sign===1?37+rand()*27:10+rand()*36);
+    const sign=rand()>.5?1:-1, x=sign*(65+rand()*35);
     const z=-150+rand()*300, s=.08+rand()**3*.8;
     const sx=.8+rand(),sy=.4+rand()*.55,sz=.8+rand(),yaw=rand()*TAU;
     const color=new THREE.Color().setHSL(.085+rand()*.035,.18+rand()*.13,.36+rand()*.24);

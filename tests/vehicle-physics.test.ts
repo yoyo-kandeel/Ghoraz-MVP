@@ -1,4 +1,5 @@
 import './lamps.test';
+import './road-garage.test';
 import { testDriveInputs } from './input.test';
 import assert from 'node:assert/strict';
 import { createInitialCarState, stepArcadeCarPhysics } from '../src/game/arcadeCarController';

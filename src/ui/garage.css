@@ -1,0 +1,25 @@
+/* The road and controls remain behind the live 3D garage preview. */
+#road-status{position:fixed;left:50%;transform:translateX(-50%);top:91px;color:#fff6d9;font-size:12px;text-shadow:0 1px 6px #000;pointer-events:none;text-align:center}
+#garage-panel{position:fixed;top:12px;bottom:12px;right:12px;width:min(400px,46vw);z-index:12;background:#101722ed;border:1px solid #344150;border-radius:16px;color:#f0f4f9;box-shadow:0 20px 65px #0008;display:flex;flex-direction:column;backdrop-filter:blur(14px)}
+#garage-panel[hidden]{display:none!important}
+#garage-panel header{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid #ffffff17;gap:12px}
+#garage-panel h2{font-size:23px;margin:0;line-height:1.4}#garage-panel p{font-size:11px;margin:5px 0 0;color:#a6b2c1}
+#garage-panel button,#garage-panel select{font:inherit;font-size:12px;color:#edeff4;background:#202b38;border:1px solid #394656;border-radius:7px;padding:7px 9px}
+#garage-panel button{cursor:pointer}#garage-panel #close-garage{background:#ffc35e;color:#161a20;border:0;font-weight:800;padding:9px 19px}
+.garage-scroll{overflow:auto;padding:13px 16px;overscroll-behavior:contain;min-height:0}
+#garage-panel label{display:flex;align-items:center;justify-content:space-between;min-height:32px;gap:6px;font-size:12px;padding:4px 0}
+#garage-panel select{max-width:66%;min-width:88px}
+#garage-panel input[type=range]{width:56%;accent-color:#ffc35e;direction:ltr}
+#garage-panel input[type=color]{width:35px;height:28px;border:0;background:transparent;padding:0;cursor:pointer}
+#garage-panel input[type=checkbox]{accent-color:#ffc35e}
+#garage-panel fieldset{margin:10px 0;padding:6px 11px 10px;border:1px solid #ffffff20;border-radius:9px}
+#garage-panel legend{font-size:12px;font-weight:700;color:#ffc35e;padding:0 6px}
+#garage-stats{font-size:11px;font-variant-numeric:tabular-nums;text-align:center;background:#243141;border-radius:7px;padding:8px;color:#cbd5e1}
+.garage-actions{display:flex;gap:7px;margin-top:6px}.garage-actions button{flex:1}
+.reset-tuning{width:100%;margin-bottom:8px}
+body.garage-open #touch-drive,body.garage-open #help,body.garage-open #score,body.garage-open #speedo,body.garage-open #status,body.garage-open #road-status,body.garage-open #signals,body.garage-open #lives,body.garage-open #car-picker,body.garage-open #buttons{visibility:hidden}
+body.cockpit #speedo{background:#0e1725c7;border-color:#607186}
+@media(max-width:600px){#garage-panel{top:auto;bottom:8px;right:8px;left:8px;width:auto;max-height:55vh}
+  #garage-panel header{padding:9px 12px}#garage-panel h2{font-size:19px}#road-status{top:157px}
+  #buttons{gap:3px;max-width:96vw}#buttons button{padding:5px 7px;font-size:11px}
+}

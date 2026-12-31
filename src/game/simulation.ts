@@ -2,9 +2,11 @@ import { createInitialCarState, stepArcadeCarPhysics, type ArcadeCarState, type 
 import { physicsFor } from './vehicleProfiles';
 import { NearMissTracker, type TrafficVehicleSample } from './nearMissTracker';
 import { halfExtents, overlap } from './collision';
-import { createEvents } from './events';
+import { createEvents, type ChaosLevel } from './events';
 import { specOf } from './specs';
-import { ROAD_HALF, createTraffic, stepTraffic } from './traffic';
+import { createTraffic, stepTraffic } from './traffic';
+import { constrainRoad, driveBands, junctionAt, routeAt, ROADS } from './roadNetwork';
+import { DEFAULT_CAR_TUNING, tunedPhysics, type CarTuningConfig } from './config/garageTuningSpec';
 
 export type DriveInput = CarInputState & { readonly flash?: boolean; readonly horn?: boolean };
 export class Simulation {
@@ -15,6 +17,13 @@ export class Simulation {
   impact = 0;
   drifting = false;
   warning = '';
+  chaos: ChaosLevel = 'normal';
+  tuning: CarTuningConfig = {...DEFAULT_CAR_TUNING};
+  private passDirection = 1;
+  get road() { return routeAt(this.player.x); }
+  get junction() { return junctionAt(this.player.z); }
+  get shoulder() { return !this.junction && Math.abs(this.player.x-ROADS[this.road].center)+this.spec.wid/2>ROADS[this.road].half; }
+  get physics() { return tunedPhysics(physicsFor(this.spec.id),this.tuning); }
   private events = createEvents();
   readonly tracker = new NearMissTracker();
 
@@ -22,14 +31,21 @@ export class Simulation {
 
   step(input: DriveInput, dt: number): void {
     this.previous = this.player;
-    let next = stepArcadeCarPhysics(this.player, input, dt, physicsFor(this.spec.id));
+    const previous = this.player;
+    const base = Math.cos(previous.yaw)>=0?0:Math.PI;
+    const free = junctionAt(previous.z)!==null || Math.abs(Math.sin(previous.yaw))>.30;
+    const p = this.physics;
+    const limit = this.junction ? p.maxSpeedKmh : this.road==='service'?Math.min(p.maxSpeedKmh,65):p.maxSpeedKmh;
+    let next = stepArcadeCarPhysics(previous, input, dt, {...p,maxSpeedKmh:limit}, free?null:base);
+    const dir = Math.abs(next.vz)>1?Math.sign(next.vz):this.passDirection;
+    if(dir!==this.passDirection){for(const c of this.traffic){c.armed=false;c.minGap=Infinity;}this.passDirection=dir;}
     const yaw = next.yaw;
 
     this.impact *= Math.exp(-5 * dt);
     this.tracker.update(dt, next.speedKmh);
     stepTraffic(this.traffic, { x: next.x, z: next.z, yaw, spec: this.spec, speed: next.vz }, Boolean(input.flash || input.horn), dt);
 
-    this.warning = this.events(this.traffic, next.z, dt);
+    this.warning = this.events(this.traffic, next.z, dt,next.x,dir,this.chaos);
 
     const samples: TrafficVehicleSample[] = [];
     for (const car of this.traffic) {
@@ -45,7 +61,8 @@ export class Simulation {
           const j = (-1.25 * closing) / (1 / m1 + 1 / m2);
           const vx = next.vx + (j * hit.nx) / m1, vz = next.vz + (j * hit.nz) / m1;
           car.push -= (j * hit.nx) / m2;
-          car.speed = car.event === 'wrong' ? Math.min(0, car.speed - (j * hit.nz) / m2) : Math.max(0, car.speed - (j * hit.nz) / m2);
+          const sign=car.event==='wrong'?-1:ROADS[car.route].direction;
+          car.speed=sign*Math.max(0,sign*(car.speed-(j*hit.nz)/m2));
           next = { ...next, vx, vz, speedKmh: Math.hypot(vx, vz) * 3.6,
             angularVel: next.angularVel + hit.nx * Math.min(1.5, -closing * 0.12) };
           if (-closing > 2 && !car.crashed) {
@@ -58,19 +75,20 @@ export class Simulation {
         car.armed = false;
       }
       const a = halfExtents(me), b = halfExtents(car);
-      const dz = car.z - next.z, reach = a.z + b.z;
-      if (dz > reach) { car.armed = !car.crashed; car.minGap = Infinity; }
+      const dz = (car.z - next.z)*dir, reach = a.z + b.z;
+      if (dz > reach) { car.armed = !car.crashed && Math.abs(car.x-next.x)<8; car.minGap = Infinity; }
       else if (dz >= -reach) car.minGap = Math.min(car.minGap, Math.max(0, Math.abs(car.x - next.x) - a.x - b.x));
       else if (car.armed) {
         car.armed = false;
         samples.push({ id: car.id, lateralGapMeters: car.minGap, isPassComplete: true, collided: false });
       }
     }
-    const limit = ROAD_HALF - this.spec.wid / 2;
-    if (Math.abs(next.x) > limit) next = { ...next, x: Math.sign(next.x) * limit, vx: 0, speedKmh: Math.abs(next.vz) * 3.6 };
+    if(junctionAt(previous.z)&&!junctionAt(next.z)&&!driveBands(next.z).some(b=>next.x>=b.min+this.spec.wid/2&&next.x<=b.max-this.spec.wid/2)){next={...next,z:previous.z,vz:0,speedKmh:Math.abs(next.vx)*3.6};}
+    const bound=constrainRoad(next.x,previous.x,next.z,this.spec.wid/2,previous.z);
+    if(bound!==next.x)next={...next,x:bound,vx:0,speedKmh:Math.abs(next.vz)*3.6};
     this.tracker.evaluateTrafficSamples(samples, next.speedKmh);
     // دريفت حقيقي: هاندبريك على سرعة، أو زاوية انزلاق واضحة (اللف العادي مش دريفت)
-    const slip = Math.abs(Math.atan2(next.vx, Math.max(1, Math.abs(next.vz))) - next.yaw);
+    const slip = Math.abs(Math.atan2(Math.sin(Math.atan2(next.vx,next.vz)-next.yaw),Math.cos(Math.atan2(next.vx,next.vz)-next.yaw)));
     this.drifting = !next.isReversing && next.speedKmh > 30 && (input.handbrake || (next.speedKmh > 45 && slip > 0.2));
     this.player = next;
   }

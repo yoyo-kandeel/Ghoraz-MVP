@@ -25,7 +25,7 @@ export function createInitialCarState(x = 0, z = 0, yaw = 0): ArcadeCarState {
 
 /** SI units; power-limited acceleration, progressive pedals and speed-dependent bicycle steering. */
 export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState, dt: number,
-  physics: ArcadeCarPhysicsConstants = MVP_CAR_PHYSICS): ArcadeCarState {
+  physics: ArcadeCarPhysicsConstants = MVP_CAR_PHYSICS, highwayHeading: number | null = 0): ArcadeCarState {
   const h = clamp(dt, 0, .05);
   if (!h) return state;
   const steer = clamp(input.steer, -1, 1);
@@ -56,8 +56,8 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   // Curvature limit prevents abrupt lateral movement at highway speed.
   const maxAngle = Math.min(.50, Math.atan(physics.wheelbase * allowance / Math.max(5, speed * speed)));
   // Only the straight-highway heading assist acts on release, never against active input.
-  const correction = Math.abs(steer) < .01 && !drift
-    ? (speed > .5 ? clamp(-state.yaw * 4.5, -1, 1) * (v < 0 ? -1 : 1) : 0)
+  const correction = Math.abs(steer) < .01 && !drift && highwayHeading !== null
+    ? (speed > .5 ? clamp(-angle(state.yaw - highwayHeading!) * 4.5, -1, 1) * (v < 0 ? -1 : 1) : 0)
     : steer;
   const target = correction * maxAngle;
   // Fast, frame-rate-independent steering. Rate scales with the permitted angle,
@@ -74,9 +74,10 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   const targetRate = v / physics.wheelbase * Math.tan(actualAngle);
   const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 18));
   const maxRate = allowance / Math.max(2, Math.abs(v));
-  const yaw = clamp(angle(state.yaw + clamp(yawRate, -maxRate, maxRate) * h), -.30, .30);
-  const angularVel = (yaw - state.yaw) / h;
-  const delta = yaw - state.yaw;
+  const proposed = angle(state.yaw + clamp(yawRate, -maxRate, maxRate) * h);
+  const yaw = highwayHeading === null ? proposed : angle(highwayHeading + clamp(angle(proposed - highwayHeading), -.30, .30));
+  const delta = angle(yaw - state.yaw);
+  const angularVel = delta / h;
   const forward = v * Math.cos(delta) + lateral * Math.sin(delta);
   lateral = (lateral * Math.cos(delta) - v * Math.sin(delta)) * Math.exp(-(drift ? physics.driftLateralGrip : physics.lateralGrip) * h);
   const vx = Math.sin(yaw) * forward + Math.cos(yaw) * lateral;

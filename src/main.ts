@@ -1,6 +1,8 @@
 import { startFixedLoop } from './game/fixedLoop';
 import { Simulation } from './game/simulation';
-import { createTraffic } from './game/traffic';
+import { createTraffic,reseedTraffic } from './game/traffic';
+import { Drivetrain } from './game/drivetrain';
+import { createGarage,readTuning,writeTuning } from './ui/garage';
 import { createKeyboard } from './input/keyboard';
 import { createSoundEngine } from './game/soundEngine';
 import { createScene } from './render/scene';
@@ -45,9 +47,11 @@ async function start() {
     loading.preparing();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
+    reseedTraffic(Date.now());
     const sim = new Simulation();
     sim.traffic = createTraffic(); // المرور بيختار من اللي اتحمّل بس
-    const keys = createKeyboard(), sound = createSoundEngine(), feedback = createFeedback(sound);
+    const keys = createKeyboard(), sound = createSoundEngine(), feedback = createFeedback(sound), drivetrain=new Drivetrain();
+    let paused=false;let drive=drivetrain.update(0,0,0,false,1/60);let warning='',roadStatus='';let shifted=false,lifted=false;
 
     for (const c of CARS) picker.add(new Option(c.name, c.id));
     picker.hidden = CARS.length === 0;
@@ -59,13 +63,18 @@ async function start() {
       picker.blur();
       const ok = await prepare(car);
       if (!ok || wanted !== car.id) return; // اختار عربية تانية وهي بتتحمّل
-      sim.setPlayerSpec(car.id);
+      sim.setPlayerSpec(car.id);sim.tuning=readTuning(car.id);
       await render.setCar(car.url, sim.spec.len, sim.spec.wid);
       if (wanted !== car.id) return;
       try { localStorage.setItem('car', car.id); } catch { /* التخزين مقفول */ }
     };
     picker.addEventListener('change', () => void choose(byId(picker.value)));
     await choose(first);
+    const garage=createGarage({cars:CARS,getCar:()=>sim.spec.id,choose:async(id)=>choose(byId(id)),getTuning:()=>sim.tuning,
+      change:t=>{sim.tuning=t;writeTuning(sim.spec.id,t);},physics:()=>sim.physics,
+      pause:v=>{paused=v;keys.setEnabled(!v);},orbit:render.setGarageAngle,
+      horn:()=>sound.previewHorn(sim.tuning),engine:()=>sound.previewEngine(sim.tuning),quality:render.setQuality,chaos:c=>{sim.chaos=c;}});
+    el('camera-btn').onclick=render.cycleView;el('time-btn').onclick=render.cycleTime;
     // The loader stays visible until the first frame has actually rendered.
     render(sim, 0, keys.read());
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -79,22 +88,29 @@ async function start() {
     const muteButton = el('mute');
     const toggleMute = () => { muteButton.textContent = sound.toggleMute() ? '🔇' : '🔊'; muteButton.blur(); };
     muteButton.onclick = toggleMute;
-    addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMute(); });
+    addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat && !paused) toggleMute(); });
     el('restart').onclick = () => location.reload();
 
     startFixedLoop(
-      dt => { if (!feedback.over) sim.step(keys.read(), dt); },
+      dt => { if (!feedback.over&&!paused) {sim.step(keys.read(), dt);drive=drivetrain.update(sim.player.speedKmh,sim.player.throttlePedal,sim.tuning.turboLevel,sim.player.isReversing,dt);shifted ||= drive.shifted;lifted ||= drive.lifted;} },
       alpha => {
         const input = keys.read();
-        render(sim, alpha, input);
-        const live = !feedback.over;
-        sound.update({ speedKmh: sim.player.speedKmh, throttle: live ? input.throttle : 0, drifting: live && sim.drifting, horn: live && input.horn });
+        render(sim,paused?1:alpha,input);
+        const live=!feedback.over&&!paused,p=sim.player;
+        const audioTraffic=live?sim.traffic.map(c=>({distance:Math.hypot(c.x-p.x,c.z-p.z),pan:Math.max(-1,Math.min(1,(c.x-p.x)/12)),speed:Math.abs(c.speed)*3.6})).filter(c=>c.distance<70).sort((a,b)=>a.distance-b.distance).slice(0,3):[];
+        sound.update({speedKmh:live?p.speedKmh:0,throttle:live?p.throttlePedal:0,drifting:live&&sim.drifting,horn:live&&input.horn,drive:live?{...drive,shifted,lifted}:{...drive,rpm:850,boost:0,shifted:false,lifted:false},tuning:sim.tuning,inside:render.isInside(),shoulder:live&&sim.shoulder,brake:p.brakePedal,reverse:p.isReversing,traffic:audioTraffic});
+        shifted=lifted=false;
+        if(live&&sim.warning&&sim.warning!==warning)sound.warning();warning=sim.warning;
+        const nextRoadStatus=({main:'الطريق الرئيسي',return:'الاتجاه الراجع',service:'طريق الخدمات'})[sim.road]+(sim.junction==='uturn'?' · منطقة دوران':sim.junction==='service'?' · مدخل / مخرج الخدمات':'');
+        if(nextRoadStatus!==roadStatus){roadStatus=nextRoadStatus;el('road-status').textContent=roadStatus;}
+
         el('status').textContent = [input.hazard ? 'إشارات التحذير' : '', input.handbrake ? 'فرامل اليد' : ''].join(' ');
         feedback.update(sim);
         const state = input.handbrake ? 'HANDBRAKE' : sim.drifting ? 'DRIFT' : sim.player.isReversing ? 'R' : 'D';
         el('gear').textContent = ({ HANDBRAKE: 'فرامل اليد', DRIFT: 'انزلاق', R: 'R', D: 'D' })[state];
         el('gear').dataset.state = state;
-        el('rpm').style.width = `${20 + ((sim.player.speedKmh % 55) / 55) * 80}%`;
+        el('rpm').style.width=`${Math.min(100,drive.rpm/6900*100)}%`;
+        el('rpm-label').textContent=`${Math.round(drive.rpm)} RPM · ${drive.gear<0?'R':'D'+drive.gear}`;
         const blink = Math.floor(performance.now() / 350) % 2 === 0;
         el('sig-left').classList.toggle('on', blink && (input.hazard || input.signal === 1));
         el('sig-right').classList.toggle('on', blink && (input.hazard || input.signal === -1));
@@ -105,6 +121,7 @@ async function start() {
         el('fast').textContent = String(s.speedCoins);
         el('combo').textContent = s.comboStreak ? `×${s.multiplier.toFixed(2)}` : '';
         el('bar').style.width = `${s.comboProgressRatio * 100}%`;
+        el('combo-clock').textContent=s.comboStreak?`${s.comboTimeRemainingSeconds.toFixed(1)} ث · `:'';
       },
     );
   } catch (error) { loading.fail(error); }

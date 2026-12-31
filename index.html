@@ -42,7 +42,7 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
   body > small {bottom:65px;}
 }
 /* Realistic edition: unobtrusive instrument panel, same HUD values and controls. */
-:root { --card:rgba(16,23,29,.82); --boost:#ef6c3d; --gold:#ffc35e; }
+:root { --card:rgba(16,23,29,.82); --boost:#FF4D00; --gold:#FFB800; }
 .card {border-color:rgba(228,236,245,.16);border-radius:10px;box-shadow:0 5px 22px #0002;}
 #car-picker {width:210px;max-width:38vw;z-index:2;}
 #buttons {right:236px;z-index:2;}
@@ -68,6 +68,7 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
 }
 </style>
 <link rel="stylesheet" href="/src/ui/loading.css">
+<link rel="stylesheet" href="/src/ui/garage.css">
 </head>
 <body>
 <section id="startup" aria-label="تحميل اللعبة">
@@ -87,17 +88,49 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
   </div>
 </section>
 <noscript>يرجى تفعيل JavaScript لتشغيل اللعبة.</noscript>
-<div class="card" id="score">النقاط<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi></small></div>
+<div class="card" id="score">النقاط<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small id="combo-clock" style="position:static"></small><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi></small></div>
 <div id="signals" dir="ltr"><span id="sig-left">◀</span><span id="sig-right">▶</span></div>
-<div id="buttons"><button id="mute">🔊</button><button id="restart">↻ R</button></div>
-<div id="status"></div>
+<div id="buttons"><button id="mute">🔊</button><button id="restart" aria-label="إعادة الجولة">↻</button><button id="camera-btn" aria-label="تبديل الكاميرا">كاميرا</button><button id="time-btn" aria-label="تبديل الوقت">الوقت</button><button id="open-garage">الجراج</button></div>
+<div id="status"></div><div id="road-status" aria-live="polite"></div>
 <select id="car-picker" dir="rtl" aria-label="اختيار السيارة"></select>
-<div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/ساعة</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div></div>
+<div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/ساعة</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div><small id="rpm-label" style="position:static">RPM</small></div>
 <div id="touch-drive" aria-label="التحكم باللمس">
   <div><button type="button" data-drive="KeyA" aria-label="شمال">◀</button><button type="button" data-drive="KeyD" aria-label="يمين">▶</button></div>
   <div><button type="button" data-drive="Space" aria-label="فرامل اليد">P</button><button type="button" data-drive="KeyS" aria-label="فرامل ورجوع">▼</button><button type="button" data-drive="KeyW" aria-label="بنزين">▲</button></div>
 </div>
 <details class="card" id="help"><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>تسارع</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>فرامل اليد</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>إشارات التحذير</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>بوق السيارة</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
+<aside id="garage-panel" hidden aria-label="جراج تعديل السيارات">
+  <header><div><h2>الجراج</h2><p>تعديلات حرة • تحفظ لكل سيارة</p></div><button id="close-garage" type="button">قيادة</button></header>
+  <div class="garage-scroll">
+    <label>السيارة <select id="garage-car"></select></label>
+    <div id="garage-stats"></div>
+    <label>زاوية المعاينة <input id="garage-orbit" type="range" min="0" max="360" value="230"></label>
+    <div id="garage-form">
+      <fieldset><legend>الأداء</legend>
+        <label>التيربو <input type="range" min="0" max="3" data-tune="turboLevel"></label>
+        <label>المحرك <input type="range" min="1" max="5" data-tune="performanceLevel"></label>
+        <label>الفرامل <input type="range" min="1" max="5" data-tune="brakesLevel"></label>
+        <label>الثبات والعفشة <input type="range" min="1" max="5" data-tune="handlingLevel"></label>
+      </fieldset>
+      <fieldset><legend>المظهر</legend>
+        <label>طلاء مخصص <input type="checkbox" data-enable="paintHex"><input type="color" data-tune="paintHex" aria-label="لون الطلاء"></label>
+        <label>الخامة <select data-tune="paintFinish"><option value="metallic">معدني</option><option value="gloss">لامع</option><option value="matte">مطفي</option></select></label>
+        <label>الجنوط <select data-tune="rimStyleId"><option value="stock_5spoke">أصلي</option><option value="mesh_pro">شبكي</option><option value="drift_dish">رياضي</option><option value="aero_dark">ايرو</option></select></label>
+        <label>لون الجنط <input type="color" data-tune="rimHex"></label>
+        <label>نيون سفلي <input type="checkbox" data-enable="underglowHex"><input type="color" data-tune="underglowHex" aria-label="لون النيون"></label>
+        <label>النيون <select data-tune="neonMode"><option value="steady">ثابت</option><option value="breathing">نبض</option><option value="reactive">مع السرعة</option></select></label>
+      </fieldset>
+      <fieldset><legend>الصوت</legend>
+        <label>الكلاكس <select data-tune="hornPreset"><option value="standard">أصلي</option><option value="sport_twin">رياضي مزدوج</option><option value="classic">كلاسيكي</option><option value="air_horn">عميق</option></select></label>
+        <label>الشكمان <select data-tune="exhaustProfile"><option value="stock">أصلي</option><option value="sport">رياضي</option><option value="race_burble">سباق</option></select></label>
+        <div class="garage-actions"><button id="test-horn">تجربة الكلاكس</button><button id="test-engine">تجربة المحرك</button></div>
+      </fieldset>
+    </div>
+    <fieldset><legend>اللعب</legend><label>كثافة الأحداث <select id="chaos-setting"><option value="calm">هادئ</option><option value="normal">عادي</option><option value="chaos">متنوع</option></select></label>
+    <label>جودة الرسم <select id="quality-setting"><option value="auto">تلقائي</option><option value="high">عالي</option><option value="low">خفيف</option></select></label></fieldset>
+    <button id="reset-tuning" class="reset-tuning">استعادة إعدادات السيارة الأصلية</button>
+  </div>
+</aside>
 <small dir="rtl">نماذج السيارات: <bdi dir="ltr">vinish.dev · CC BY 4.0</bdi></small>
 <script type="module" src="/src/main.ts"></script>
 </body>

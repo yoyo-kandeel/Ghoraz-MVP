@@ -26,12 +26,12 @@ export function createMotion() {
     for (const part of [rig.body, rig.car.userData.model]) if (part) { part.rotation.z = r; part.rotation.x = p; }
     const wheels = rig.car.userData.model ? (rig.car.userData.wheels as WheelRig[] | undefined) : undefined;
     for (const w of wheels ?? []) {
-      w.spin.rotation.x = travelled / w.radius;
-      w.steer.rotation.y = w.front ? steer : 0;
+      w.spin.rotation.x = travelled / w.radius % (Math.PI*2);
+      w.steer.rotation.y = w.front ? Math.atan(Math.tan(steer)/(1-w.steer.position.x/2.8*Math.tan(steer))) : 0;
     }
     for (const w of rig.wheels) {
       w.rotation.order = 'YXZ';
-      w.rotation.x = travelled / 0.38;
+      w.rotation.x = travelled / 0.38 % (Math.PI*2);
       w.rotation.y = w.position.z > 0 ? steer : 0;
     }
   };

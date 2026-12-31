@@ -5,12 +5,13 @@ const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 export function createKeyboard() {
   const down = new Set<string>();
   const touches = new Map<number, string>();
-  let signal = 0, hazard = false; // +1 = شمال الشاشة
+  let signal = 0, hazard = false, enabled=true; // +1 = شمال الشاشة
   const clear = () => {
     down.clear(); touches.clear();
     for (const b of document.querySelectorAll('[data-drive]')) b.classList.remove('pressed');
   };
   addEventListener('keydown', e => {
+    if(!enabled)return;
     if (DRIVE.includes(e.code)) e.preventDefault();
     if (!e.repeat) {
       if (e.code === 'KeyQ') signal = signal === 1 ? 0 : 1;
@@ -26,6 +27,7 @@ export function createKeyboard() {
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-drive]')) {
     const code = button.dataset.drive!;
     button.addEventListener('pointerdown', e => {
+      if(!enabled)return;
       e.preventDefault();
       button.setPointerCapture(e.pointerId);
       touches.set(e.pointerId, code);
@@ -42,8 +44,9 @@ export function createKeyboard() {
   const held = (code: string) => down.has(code) || [...touches.values()].includes(code);
   const on = (a: string, b: string) => Number(held(a) || held(b));
   return {
+    setEnabled:(v:boolean)=>{enabled=v;if(!v)clear();},
     read: () => {
-      const pad = document.hasFocus() && !document.hidden
+      const pad = enabled && document.hasFocus() && !document.hidden
         ? Array.from(navigator.getGamepads?.() ?? []).find(p => p?.connected && p.mapping === 'standard')
         : undefined;
       const keySteer = on('KeyA', 'ArrowLeft') - on('KeyD', 'ArrowRight');

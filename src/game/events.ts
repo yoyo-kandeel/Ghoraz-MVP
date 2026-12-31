@@ -10,10 +10,12 @@ export function createEvents(){
     if(timer<=0){
       timer=(level==='calm'?22:level==='chaos'?7:13)*(1+rand()*.5)/Math.min(1.6,1+elapsed/480);
       const far=cars.filter(c=>c.route===route&&!c.event&&!c.crashed&&!c.signal&&!c.turn&&(c.z-playerZ)*dir>150&&(c.z-playerZ)*dir<370);
-      const car=far[Math.floor(rand()*far.length)];
+
       const kinds:TrafficEvent[]=['broken','brake','parked','accident','stop','camel',...(route==='main'?['wrong' as const]:[])];
       const options=kinds.filter(k=>k!==last&&(level!=='calm'||k==='brake'||k==='parked'||k==='broken'));
       const kind=options[Math.floor(rand()*options.length)];
+      const candidates=kind==='parked'?far.filter(c=>c.lane===0||c.lane===ROADS[route].lanes-1):far;
+      const car=candidates[Math.floor(rand()*candidates.length)];
       if(car&&kind&&!cars.some(c=>c.event&&Math.abs(c.z-car.z)<85&&c.route===route)){
         last=kind;
         if(kind==='camel'&&route==='main'){

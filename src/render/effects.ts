@@ -102,7 +102,7 @@ export function createEffects(
     blur.uniforms.strength.value = Math.max(0, Math.min(1, (speedKmh - 100) / 140)) * 0.015;
     composer.render();
   };
-  return Object.assign(draw,{setQuality:(mode:'auto'|'high'|'low')=>{adaptive=mode==='auto';quality=mode==='low'?.65:Math.min(devicePixelRatio,1.5);enabled=mode!=='low';dust.visible=enabled;renderer.setPixelRatio(quality);composer.setPixelRatio(quality);}});
+  return Object.assign(draw,{setQuality:(mode:'auto'|'high'|'low')=>{adaptive=mode==='auto';quality=mode==='low'?.65:Math.min(devicePixelRatio,1.5);enabled=mode!=='low';renderer.shadowMap.enabled=mode!=='low';dust.visible=enabled;renderer.setPixelRatio(quality);composer.setPixelRatio(quality);}});
 }
 
 /** Volumetric Light (خدعة): مخروط شفاف بيتجمع نوره */

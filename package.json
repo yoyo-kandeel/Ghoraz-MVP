@@ -6,7 +6,8 @@
     "dev": "vite --open",
     "check": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "test:physics": "node tests/run-physics.mjs"
+    "test:physics": "node tests/run-physics.mjs",
+    "test:models": "node tests/model-audit.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

@@ -6,10 +6,10 @@ import { SPECS } from '../game/specs';
 import { createMotion } from './motion';
 import { random } from './surfaces';
 import { ROAD_HALF } from '../game/traffic';
-import { projectX,tangent } from '../game/roadNetwork';
+import { projectX,tangent,junctionAt } from '../game/roadNetwork';
 
 const SPAN = 600, OPPOSITE = 24; // مركز الاتجاه الراجع (+X = شمال الشاشة)
-const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 60;
+const wrap = (z: number) => (((z + SPAN/2) % SPAN + SPAN) % SPAN) - SPAN/2;
 const std = (color: number, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMaterial) {
@@ -83,7 +83,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     d.fillText(text, 256, 68);
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
-    const g = move(170 + i * 300);
+    const g = move(170 + i * 300);g.userData.crossingStructure=true;
     for (const x of [-ROAD_HALF - 1.2, ROAD_HALF + 1.2]) box(g, 0.35, 7.5, 0.35, steel, x, 3.75);
     box(g, ROAD_HALF * 2 + 2.6, 0.35, 0.35, steel, 0, 7.5);
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ map }));
@@ -93,6 +93,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   });
 
   const bridge = move(330);
+  bridge.userData.crossingStructure=true;
   for (const x of [-31, 12, 36]) box(bridge, 1.4, 8, 2, concrete, x, 4);
   box(bridge, 70, 1.2, 6, concrete, 2, 8.6);
   box(bridge, 70, 0.9, 0.25, steel, 2, 9.6, -2.9);
@@ -123,7 +124,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
   scene.add(sand);
 
   return (playerZ: number, dt: number) => {
-    for(const s of scroll){const rel=wrap(s.z-playerZ);s.o.position.set(projectX(0,playerZ+rel,playerZ),0,rel);s.o.rotation.y=tangent(playerZ+rel);}
+    for(const s of scroll){const rel=wrap(s.z-playerZ);s.o.position.set(projectX(0,playerZ+rel,playerZ),0,rel);s.o.rotation.y=tangent(playerZ+rel);s.o.visible=!s.o.userData.crossingStructure||!junctionAt(playerZ+rel);}
     uniforms.wind.value = (uniforms.wind.value + dt * 2.5) % 30;
     uniforms.travel.value = playerZ % 100;
   };

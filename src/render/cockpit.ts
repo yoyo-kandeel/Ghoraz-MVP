@@ -8,9 +8,8 @@ function fit(model: THREE.LOD, car: THREE.Object3D, spec: CarSpec): Fitted {
   const root = model.levels[0].object;
   car.updateMatrixWorld(true);
   let node: THREE.Object3D | undefined;
-  const names: string[] = [], glass: Fitted['glass'] = [];
+  const glass: Fitted['glass'] = [];
   root.traverse(o => {
-    names.push(o.name);
     if (!node && /steer/i.test(o.name)) node = o;
     const mesh = o as THREE.Mesh;
     if (mesh.isMesh && !Array.isArray(mesh.material) && /glass|window|windshield|windscreen/i.test(`${mesh.name} ${mesh.material.name}`)) {
@@ -36,7 +35,6 @@ function fit(model: THREE.LOD, car: THREE.Object3D, spec: CarSpec): Fitted {
     wheel.attach(node);
     eye.copy(car.worldToLocal(center)).add(new THREE.Vector3(0, 0.3, -0.42));
   }
-  console.info(`صالون ${spec.id}: الطارة ${node?.name ?? 'مش موجودة'}`, names.filter(Boolean));
   return { eye, wheel, axis, glass };
 }
 

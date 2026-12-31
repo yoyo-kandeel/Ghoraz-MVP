@@ -8,6 +8,7 @@ export function startFixedLoop(step: (dt: number) => void, render: (alpha: numbe
     // سقف فرق الفريمات يمنع "دوامة الموت" بعد تعليق التبويب
     acc += last === null ? 0 : Math.min((now - last) / 1000, MAX);
     last = now;
+    if(document.hidden){acc=0;requestAnimationFrame(frame);return;}
     while (acc >= DT) { step(DT); acc -= DT; }
     render(acc / DT);
     requestAnimationFrame(frame);

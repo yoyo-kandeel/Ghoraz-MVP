@@ -61,7 +61,7 @@ export const NEAR_MISS_ECONOMY: NearMissAndEconomyConstants = {
 
 export const HIGHWAY_DEFAULTS: HighwayAndSessionConstants = {
   laneWidthMeters: 3.6, laneCount: 4, defaultTrafficDensity: 'medium',
-  defaultTimeOfDay: 'night', fixedTimestepSeconds: 1 / 60, maxFrameDeltaSeconds: 0.05,
+  defaultTimeOfDay: 'night', fixedTimestepSeconds: 1 / 60, maxFrameDeltaSeconds: 0.12,
 };
 
 export function calculateComboMultiplier(comboStreak: number): number {

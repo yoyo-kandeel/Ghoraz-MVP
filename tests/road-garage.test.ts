@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { NearMissTracker } from '../src/game/nearMissTracker';
 import { centerline, tangent, projectX, junctionAt, constrainRoad, laneCenter, ROADS, routeAt } from '../src/game/roadNetwork';
 import { createTraffic, spawnCar, stepTraffic, reseedTraffic, SPECIAL_SPECS } from '../src/game/traffic';
 import { Simulation } from '../src/game/simulation';
 import { createInitialCarState,stepArcadeCarPhysics } from '../src/game/arcadeCarController';
 import { physicsFor } from '../src/game/vehicleProfiles';
 import { DEFAULT_CAR_TUNING,sanitizeTuning,tunedPhysics } from '../src/game/config/garageTuningSpec';
+import { sampleMix,engineProfile } from '../src/game/engineAudioProfile';
 import { Drivetrain } from '../src/game/drivetrain';
 import { specOf } from '../src/game/specs';
 const dt=1/60,coast={throttle:0,brake:0,steer:0,handbrake:false};
@@ -52,3 +54,24 @@ assert.ok(traffic.every(c=>[c.x,c.z,c.speed,c.yaw].every(Number.isFinite)));
 assert.ok(traffic.some(c=>c.route==='return'));
 for(const special of SPECIAL_SPECS)assert.equal(spawnCar(0,100,'main',special).spec.id,special.id);
 console.log('Road network, bidirectional traffic, garage and drivetrain tests passed');
+
+for(const rpm of [850,1700,2750,4650,6900]){
+  const mix=sampleMix(rpm,1);assert.equal(mix.length,3);assert.ok(mix.every(v=>Number.isFinite(v)&&v>=0&&v<=1));assert.ok(Math.abs(mix.reduce((a,v)=>a+v*v,0)-1)<1e-9);
+}
+assert.ok(sampleMix(850,1)[0]>.99);
+assert.ok(sampleMix(4650,1)[2]>.99);
+assert.ok(sampleMix(2750,0)[1]<sampleMix(2750,1)[1]);
+assert.ok(engineProfile('v12-grand-tourer').cylinders>engineProfile('panel-van').cylinders);
+assert.ok(engineProfile('city-bus').pitch<engineProfile('mid-engine-supercar').pitch);
+console.log('Engine sample gain and vehicle-specific voice tests passed');
+
+const driftTracker=new NearMissTracker();
+for(let i=0;i<180;i++)driftTracker.updateDrift(dt,75,.4,false);
+assert.ok(driftTracker.getSnapshot().driftCoins>=4);
+const earned=driftTracker.getSnapshot().driftCoins;
+for(let i=0;i<180;i++)driftTracker.updateDrift(dt,75,.05,false);
+assert.equal(driftTracker.getSnapshot().driftCoins,earned,'straight driving does not award drift');
+for(let i=0;i<180;i++)driftTracker.updateDrift(dt,75,.4,true);
+assert.equal(driftTracker.getSnapshot().driftCoins,earned,'collision frames do not award drift');
+driftTracker.resetRun();assert.equal(driftTracker.getSnapshot().driftCoins,0);
+console.log('Sustained drift reward tests passed');

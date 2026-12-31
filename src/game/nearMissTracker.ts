@@ -21,6 +21,7 @@ export interface NearMissTrackerSnapshot {
   readonly totalRunCoins: number;
   readonly nearMissCoins: number;
   readonly speedCoins: number;
+  readonly driftCoins: number;
   readonly nearMissCount: number;
   readonly comboStreak: number;
   readonly multiplier: number;
@@ -33,6 +34,9 @@ export class NearMissTracker {
   private readonly economy: NearMissAndEconomyConstants;
   private nearMissCoins = 0;
   private speedCoins = 0;
+  private driftCoins = 0;
+  private driftTime = 0;
+  private driftRemainder = 0;
   private speedCoinRemainder = 0;
   private nearMissCount = 0;
   private comboStreak = 0;
@@ -48,6 +52,7 @@ export class NearMissTracker {
   public resetRun(): void {
     this.nearMissCoins = 0;
     this.speedCoins = 0;
+    this.driftCoins = this.driftTime = this.driftRemainder = 0;
     this.speedCoinRemainder = 0;
     this.nearMissCount = 0;
     this.resetCombo();
@@ -73,6 +78,17 @@ export class NearMissTracker {
       this.speedCoins += whole;
       this.speedCoinRemainder -= whole;
     }
+  }
+
+  /** Reward a sustained, measured slide, not merely holding the handbrake. */
+  public updateDrift(dtSeconds:number, speedKmh:number, slip:number, collided:boolean):void {
+    const dt=Math.max(0,Math.min(.05,dtSeconds));
+    if(collided||speedKmh<45||slip<.20||slip>1.15){this.driftTime=0;this.driftRemainder=0;return;}
+    this.driftTime+=dt;
+    if(this.driftTime<.7)return;
+    this.driftRemainder+=dt*2;
+    const whole=Math.floor(this.driftRemainder);
+    this.driftCoins+=whole;this.driftRemainder-=whole;
   }
 
   public evaluateTrafficSamples(
@@ -112,7 +128,8 @@ export class NearMissTracker {
   public getSnapshot(): NearMissTrackerSnapshot {
     const window = Math.max(0.001, this.economy.comboWindowSeconds);
     return {
-      totalRunCoins: this.nearMissCoins + this.speedCoins,
+      totalRunCoins: this.nearMissCoins + this.speedCoins + this.driftCoins,
+      driftCoins: this.driftCoins,
       nearMissCoins: this.nearMissCoins,
       speedCoins: this.speedCoins,
       nearMissCount: this.nearMissCount,

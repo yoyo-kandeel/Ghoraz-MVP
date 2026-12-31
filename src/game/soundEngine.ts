@@ -1,7 +1,8 @@
+import { engineProfile,sampleMix } from './engineAudioProfile';
 import type { DrivetrainFrame } from './drivetrain';
 import type { CarTuningConfig,HornPresetId } from './config/garageTuningSpec';
 export interface SoundFrame {
-  speedKmh:number; throttle:number; drifting:boolean; horn:boolean;
+  carId:string; speedKmh:number; throttle:number; drifting:boolean; horn:boolean;
   drive:DrivetrainFrame; tuning:CarTuningConfig; inside:boolean; shoulder:boolean; brake:number; reverse:boolean;
   traffic:readonly {distance:number;pan:number;speed:number}[];
 }
@@ -11,6 +12,8 @@ export function createSoundEngine(){
   let ctx:AudioContext|null=null,master:GainNode,engineFilter:BiquadFilterNode;
   let layers:{osc:OscillatorNode;out:GainNode}[]=[],hornsOsc:OscillatorNode[]=[],hornGain:GainNode;
   let tyre:GainNode,wind:GainNode,road:GainNode,turbo:GainNode,turboFilter:BiquadFilterNode,noiseBuffer:AudioBuffer,npc:Voice[]=[];
+  let sampleVoices:{source:AudioBufferSourceNode;out:GainNode}[]=[];
+  let sampleReady=false;
   let muted=false,preview:{kind:'horn'|'engine';until:number;tuning:CarTuningConfig}|null=null;
   const gain=(value:number,to:AudioNode=master)=>{const g=ctx!.createGain();g.gain.value=value;g.connect(to);return g;};
   const osc=(type:OscillatorType,freq:number,to:AudioNode)=>{const o=ctx!.createOscillator();o.type=type;o.frequency.value=freq;o.connect(to);o.start();return o;};
@@ -26,6 +29,15 @@ export function createSoundEngine(){
       tyre=noise('bandpass',1350,3).out;wind=noise('lowpass',950,.45).out;road=noise('bandpass',250,.8).out;
       const boost=noise('bandpass',2000,6);turbo=boost.out;turboFilter=boost.filter;
       npc=Array.from({length:3},()=>{const pan=ctx!.createStereoPanner();pan.connect(master);const out=gain(0,pan),o=osc('triangle',65,out);return {osc:o,out,pan};});
+      const context=ctx;
+      // Non-blocking, original generated engine-effect loops. Keep procedural audio as fallback.
+      void Promise.all(['idle','mid','high'].map(async key=>{
+        const response=await fetch(import.meta.env.BASE_URL+'audio/engine-'+key+'.ogg');
+        if(!response.ok)throw Error('Engine sample missing');
+        return context.decodeAudioData(await response.arrayBuffer());
+      })).then(buffers=>{
+        sampleVoices=buffers.map(buffer=>{const source=context.createBufferSource(),out=gain(0,engineFilter);source.buffer=buffer;source.loop=true;source.connect(out);source.start();return {source,out};});sampleReady=true;
+      }).catch(()=>{sampleReady=false;});
       void ctx.resume().catch(()=>{});
     }catch(e){console.warn('تعذر تشغيل الصوت',e);ctx=null;}
   };
@@ -45,11 +57,16 @@ export function createSoundEngine(){
       if(!ctx)return;const t=ctx.currentTime,p=preview&&performance.now()<preview.until?preview:null;
       const tune=p?.tuning??f.tuning,load=p?.kind==='engine'?.8:f.throttle,rpm=p?.kind==='engine'?2500+2300*Math.sin((p.until-performance.now())/1800*Math.PI):f.drive.rpm;
       const exhaust=tune.exhaustProfile==='stock'?1:tune.exhaustProfile==='sport'?1.35:1.65;
-      const fundamental=rpm/120,boost=p?.kind==='engine'?tune.turboLevel/3*.8:f.drive.boost;
+      const profile=engineProfile(f.carId),fundamental=rpm/120*profile.cylinders/4,boost=p?.kind==='engine'?tune.turboLevel/3*.8:f.drive.boost;
       for(const [i,l] of layers.entries()){
         l.osc.frequency.setTargetAtTime(fundamental*[2,4,6][i],t,.045);
-        l.out.gain.setTargetAtTime(([.055,.032,.012][i]*(.5+load*.8))*exhaust*(f.inside?.8:1),t,.055);
+        l.out.gain.setTargetAtTime(([.055,.032,.012][i]*(.5+load*.8))*exhaust*(f.inside?.8:1)*(sampleReady?.40:1)*profile.weight,t,.055);
       }
+      const blend=sampleMix(rpm,load);
+      sampleVoices.forEach((v,i)=>{
+        v.out.gain.setTargetAtTime(blend[i]*.50*exhaust*profile.weight*(f.inside?.78:1),t,.12);
+        v.source.playbackRate.setTargetAtTime(Math.max(.55,Math.min(1.65,rpm/[850,2750,4650][i]*profile.pitch)),t,.085);
+      });
       engineFilter.frequency.setTargetAtTime((350+rpm*.12+load*650)*(f.inside?.75:1),t,.075);
       turbo.gain.setTargetAtTime(boost*.075,t,.09);turboFilter.frequency.setTargetAtTime(1100+boost*1800,t,.09);
       const h=horns[tune.hornPreset];hornsOsc.forEach((o,i)=>o.frequency.setTargetAtTime(h[i],t,.02));

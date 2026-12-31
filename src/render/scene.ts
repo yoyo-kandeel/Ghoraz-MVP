@@ -8,12 +8,14 @@ import { CARS } from './library';
 import { createLamps } from './lamps';
 import { createMotion } from './motion';
 import { createDriftFx } from './drift';
+import { createCabinDisplays } from './cabinDisplays';
+import type { DrivetrainFrame } from '../game/drivetrain';
 import { createCockpit } from './cockpit';
 import { createWorld } from './world';
 import { createSky } from './sky';
 import type { Simulation } from '../game/simulation';
 import { ROAD_HALF } from '../game/traffic';
-import { projectX, tangent } from '../game/roadNetwork';
+import { projectX, tangent, junctionAt, ROADS } from '../game/roadNetwork';
 import { createRoadNetwork } from './roadNetwork';
 import { createSpecialTraffic } from './specialTraffic';
 import { createCustomization } from './customization';
@@ -22,7 +24,7 @@ import { HIGHWAY_DEFAULTS } from '../game/constants';
 import type { StartupProgress } from '../ui/loading';
 
 const SPAN = 300;
-const wrap = (z: number) => (((z % SPAN) + SPAN) % SPAN) - 30;
+const wrap = (z: number) => (((z + SPAN/2) % SPAN + SPAN) % SPAN) - SPAN/2;
 
 const pbr = (color: number, roughness = 0.85, metalness = 0) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -69,8 +71,8 @@ export function createScene(startup?: StartupProgress) {
   const asphalt = surface('asphalt_02', [(ROAD_HALF*2+1.6)/3, 200], Math.min(8, renderer.capabilities.getMaxAnisotropy()),startup);
   const updateRoad = createRoadNetwork(scene,asphalt.material);
   const steel=pbr(0x8b939b,.46,.82);
-  const scroll: {o:THREE.Object3D;z:number}[]=[];
-  const move=(o:THREE.Object3D,z:number)=>{scene.add(o);scroll.push({o,z});return o;};
+  const scroll: {o:THREE.Object3D;z:number;blocked?:'uturn'|'service'}[]=[];
+  const move=(o:THREE.Object3D,z:number,blocked?:'uturn'|'service')=>{scene.add(o);scroll.push({o,z,blocked});return o;};
   const lightMap=canvasTexture(128,128,g=>{
     const grad=g.createRadialGradient(64,64,0,64,64,64);
     grad.addColorStop(0,'rgba(255,214,153,.46)');grad.addColorStop(.35,'rgba(255,214,153,.24)');grad.addColorStop(1,'rgba(255,214,153,0)');
@@ -80,9 +82,9 @@ export function createScene(startup?: StartupProgress) {
   const poolGeometry=new THREE.PlaneGeometry(10,17).rotateX(-Math.PI/2);
   const lightFixtures: {pool: THREE.Mesh; bulb: THREE.MeshStandardMaterial}[]=[];
   for (let i = 0; i < 10; i++) {
-    for (const side of [-1, 1]) {
+    for (const [center,half,side,blocked] of [[0,ROAD_HALF,-1,'service'],[0,ROAD_HALF,1,'uturn'],[ROADS.return.center,ROAD_HALF,1,undefined],[ROADS.service.center,ROADS.service.half,-1,undefined]] as const) {
       const lamp = new THREE.Group();
-      const x = side * (ROAD_HALF + 1.4);
+      const x = center + side * (half + 1.4);
       box(lamp, 0.15, 7, 0.15, steel, x, 3.5);
       box(lamp, 1.6, 0.1, 0.15, steel, x - side * 0.8, 7);
       const bulb = new THREE.MeshStandardMaterial({color:0x9a9a96, emissive:0xffe2ad, emissiveIntensity:0});
@@ -90,8 +92,8 @@ export function createScene(startup?: StartupProgress) {
       const pool=new THREE.Mesh(poolGeometry,poolMaterial);
       pool.position.set(x-side*4,.018,0); pool.visible=false;lamp.add(pool);
       lightFixtures.push({pool,bulb});
-      box(lamp, 0.12, 0.9, 0.12, steel, side * (ROAD_HALF + 0.9), 0.45);
-      move(lamp, i * 30);
+      box(lamp, 0.12, 0.9, 0.12, steel, center + side * (half + 0.9), 0.45);
+      move(lamp, i * 30,blocked);
     }
   }
   ['أعلن هنا', 'سوق بأمان'].forEach((text, i) => {
@@ -112,7 +114,7 @@ export function createScene(startup?: StartupProgress) {
     face.rotation.y = Math.PI;
     board.add(face);
     box(board, 0.3, 4, 0.3, steel, x, 2, 0.2);
-    move(board, 90 + i * 150);
+    move(board, 90 + i * 150,i?'uturn':'service');
   });
 
   const world = createWorld(scene, asphalt.material);
@@ -126,7 +128,10 @@ export function createScene(startup?: StartupProgress) {
   const playerMotion = createMotion();
   const driftFx = createDriftFx(scene);
   const cockpit = createCockpit();
-  let last = performance.now(), view = 0, garageAngle:number|null=null;
+  const cabinDisplays=createCabinDisplays(renderer,scene);
+  let last = performance.now(), view = 0, garageAngle:number|null=null, shakeScale=1,rearLook=false;
+  addEventListener('keydown',e=>{if(e.code==='KeyB'&&garageAngle===null)rearLook=true;});
+  addEventListener('keyup',e=>{if(e.code==='KeyB')rearLook=false;});addEventListener('blur',()=>{rearLook=false;});
   addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && garageAngle===null) view = (view + 1) % 4; });
   const playerLamps = createLamps(scene);
   const headlights = [-1,1].map(side => {
@@ -136,9 +141,11 @@ export function createScene(startup?: StartupProgress) {
   });
 
   let camX = 0;
+  let qualityMode:'low'|'auto'|'high'='auto';
+  let frameMean=16.7;
   const setCar = (url: string, length: number, width: number) => useModel(player, url, [[0, 0]], length, width);
 
-  function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean }) {
+  function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean }, drive?:DrivetrainFrame) {
     const a = sim.previous, b = sim.player;
     const lerp = (p: number, q: number) => p + (q - p) * alpha;
     const lerpAngle = (p: number, q: number) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * alpha;
@@ -151,7 +158,9 @@ export function createScene(startup?: StartupProgress) {
     player.tail.emissiveIntensity = b.speedKmh < a.speedKmh - 0.4 ? 2.5 : 0.8;
     for (const w of player.wheels) w.rotation.x = z / 0.38;
 
-    const now = performance.now(), dt = Math.min((now - last) / 1000, 0.05);
+    const now = performance.now(), rawFrame=now-last, dt = Math.min(rawFrame / 1000, 0.05);
+    frameMean=frameMean*.92+Math.min(rawFrame,200)*.08;
+    const lightweight=qualityMode==='low'||qualityMode==='auto'&&frameMean>48;
     last = now;
     sim.traffic.forEach((c, i) => {
       if (!traffic[i]) {
@@ -160,8 +169,13 @@ export function createScene(startup?: StartupProgress) {
         traffic[i] = { rig, lamps: createLamps(scene), spec: '', motion: createMotion() };
       }
       const t = traffic[i], rig = t.rig;
-      if (t.spec !== c.spec.id) {
-        t.spec = c.spec.id;
+      const dist=Math.hypot(c.x-x,c.z-z);
+      const visible=dist<(lightweight?150:260);rig.car.visible=visible;if(!visible)return;
+      const special=SPECIAL_SPECS.some(s=>s.id===c.spec.id);
+      const proxy=!special&&lightweight&&dist>35;
+      const visualKey=c.spec.id+(proxy?':proxy':'');
+      if (t.spec !== visualKey) {
+        t.spec = visualKey;
         if(t.special){rig.car.remove(t.special.root);t.special.dispose();t.special=undefined;}
         if (rig.car.userData.model) rig.car.remove(rig.car.userData.model);
         rig.car.userData.model = null;
@@ -170,17 +184,17 @@ export function createScene(startup?: StartupProgress) {
         rig.wheels.length = 4;
         for (const w of rig.wheels) w.visible = true;
         rig.car.scale.set(c.spec.wid / 1.86, 1, c.spec.len / 4.4);
-        const special=SPECIAL_SPECS.some(s=>s.id===c.spec.id);
         if(special){
           rig.car.scale.setScalar(1);rig.body.visible=false;for(const w of rig.wheels)w.visible=false;
           t.special=createSpecialTraffic(c.spec.id);rig.car.add(t.special.root);
-        }else{const model=CARS.find(m=>m.id===c.spec.id)??CARS[i%CARS.length];if(model)void useModel(rig,model.url,[[1,0],[2,40]],c.spec.len,c.spec.wid);}
+        }else if(!proxy){const model=CARS.find(m=>m.id===c.spec.id)??CARS[i%CARS.length];if(model)void useModel(rig,model.url,[[1,0],[2,40]],c.spec.len,c.spec.wid);}
       }
       // interpolation بين خطوتين: ده اللي بيمنع التقطيع في حركة المرور
       const absZ=lerp(c.pz,c.z),cx=projectX(lerp(c.px,c.x),absZ,z),cz=absZ-z,cyaw=lerpAngle(c.pyaw,c.yaw)+tangent(absZ);
       rig.car.position.set(cx, 0, cz);
       rig.car.rotation.y = cyaw;
       t.special?.update(c);
+      rig.tail.emissiveIntensity=c.braking?2.5:.8;
       t.motion(rig, c.travelled, Math.abs(c.speed), Math.atan2(Math.sin(c.yaw - c.pyaw), Math.cos(c.yaw - c.pyaw)) * 60, dt);
       t.lamps(c.spec, cx, cz, cyaw, { signal: c.signal, hazard: c.crashed || ['broken','wrong','parked','accident','stop'].includes(c.event??''), braking: c.braking, reverse: false, flash: false }, rig.car);
     });
@@ -200,7 +214,7 @@ export function createScene(startup?: StartupProgress) {
     sky.update(x);
     for (const f of lightFixtures) { f.pool.visible = sky.night; f.bulb.emissiveIntensity = sky.night ? 4 : 0; }
     updateRoad(z);
-    for (const s of scroll) {const rel=wrap(s.z-z);s.o.position.set(projectX(0,z+rel,z),0,rel);s.o.rotation.y=tangent(z+rel);}
+    for (const s of scroll) {const rel=wrap(s.z-z);s.o.position.set(projectX(0,z+rel,z),0,rel);s.o.rotation.y=tangent(z+rel);s.o.visible=!s.blocked||junctionAt(z+rel)!==s.blocked;}
 
     // كاميرا سينمائية: V بيبدل بين المطاردة، والواطية، والجانبية
     const [cx, cy, cz, lz, base] = [[0, 2.7, -8.2, 9, 50], [1.3, 1.1, -6.2, 12, 55], [6.5, 1.8, -5, 3, 44], [0, 0, 0, 0, 66]][view];
@@ -209,7 +223,7 @@ export function createScene(startup?: StartupProgress) {
     camera.filmOffset=garageAngle!==null&&innerWidth>720?9:0;
     camera.updateProjectionMatrix();
     camX += (x - camX) * (1 - Math.exp(-10 * dt));
-    const shake = sim.impact * 0.3 + Math.max(0, b.speedKmh - 120) * 0.00012;
+    const shake = (sim.impact * 0.3 + Math.max(0, b.speedKmh - 120) * 0.00012)*shakeScale;
     const extra = Math.max(0, sim.spec.len - 4.6); // العربية الطويلة محتاجة كاميرا أبعد وأعلى
     const yaw=player.car.rotation.y;
     const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9;
@@ -220,20 +234,23 @@ export function createScene(startup?: StartupProgress) {
     const near = inside ? 0.03 : 0.1;
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (cabin) {
-      const j = () => (Math.random() - 0.5) * (b.speedKmh * 0.00002 + (sim.drifting ? 0.006 : 0) + sim.impact * 0.05);
+      const j = () => (Math.random() - 0.5) * (b.speedKmh * 0.00002 + (sim.drifting ? 0.006 : 0) + sim.impact * 0.05)*shakeScale;
       camera.position.set(cabin.eye.x + j(), cabin.eye.y + j(), cabin.eye.z);
       camera.lookAt(cabin.look);
     }
+    if(rearLook&&garageAngle===null){camera.position.set(x+sin*(sim.spec.len*.6),Math.max(2, camera.position.y),cos*(sim.spec.len*.6));camera.lookAt(x-sin*25,1,-cos*25);}
     if(garageAngle!==null){
       const radius=Math.max(5,sim.spec.len*1.35),g=garageAngle+player.car.rotation.y;
       camera.position.set(x+Math.sin(g)*radius,Math.max(2,sim.spec.len*.42),Math.cos(g)*radius);
       camera.lookAt(x,innerWidth<=600?-.7:Math.max(.7,sim.spec.len*.15),0);
     }
     document.body.classList.toggle('cockpit',inside);
+    document.body.classList.toggle('cabin-instruments',Boolean(inside&&cabin&&drive&&!rearLook));
     world(z, dt);
     desert.update(z);
+    cabinDisplays.update(Boolean(inside&&cabin&&drive&&!rearLook),player.car,sim.spec,camera,{speed:b.speedKmh,drive:drive??{gear:1,rpm:850,load:0,boost:0,shifted:false,lifted:false},signal:input.signal,hazard:input.hazard,brake:b.brakePedal>.05&&!b.isReversing,drifting:sim.drifting,night:sky.night,limit:sim.physics.maxSpeedKmh},now);
     draw(z, inside ? 0 : b.speedKmh);
   }
 
-  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:draw.setQuality, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
+  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;rearLook=false;},setShake:(q:'normal'|'reduced'|'off')=>{shakeScale=q==='off'?0:q==='reduced'?.35:1;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:(q:'auto'|'high'|'low')=>{qualityMode=q;draw.setQuality(q);cabinDisplays.setQuality(q);}, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
 }

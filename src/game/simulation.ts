@@ -90,6 +90,7 @@ export class Simulation {
     // دريفت حقيقي: هاندبريك على سرعة، أو زاوية انزلاق واضحة (اللف العادي مش دريفت)
     const slip = Math.abs(Math.atan2(Math.sin(Math.atan2(next.vx,next.vz)-next.yaw),Math.cos(Math.atan2(next.vx,next.vz)-next.yaw)));
     this.drifting = !next.isReversing && next.speedKmh > 30 && (input.handbrake || (next.speedKmh > 45 && slip > 0.2));
+    this.tracker.updateDrift(dt,next.isReversing?0:next.speedKmh,slip,samples.some(s=>s.collided));
     this.player = next;
   }
 }

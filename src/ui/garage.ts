@@ -8,7 +8,7 @@ export function writeTuning(id:string,value:CarTuningConfig){try{localStorage.se
 export function createGarage(opts:{
   cars:readonly {id:string;name:string}[];getCar:()=>string;choose:(id:string)=>Promise<void>;getTuning:()=>CarTuningConfig;
   change:(t:CarTuningConfig)=>void;physics:()=>ArcadeCarPhysicsConstants;pause:(v:boolean)=>void;orbit:(angle:number|null)=>void;
-  horn:()=>void;engine:()=>void;quality:(q:Quality)=>void;chaos:(c:ChaosLevel)=>void;
+  horn:()=>void;engine:()=>void;quality:(q:Quality)=>void;shake:(q:'normal'|'reduced'|'off')=>void;chaos:(c:ChaosLevel)=>void;
 }){
   const panel=document.getElementById('garage-panel')!,form=document.getElementById('garage-form')!;
   const picker=document.getElementById('garage-car') as HTMLSelectElement,orbit=document.getElementById('garage-orbit') as HTMLInputElement;
@@ -43,6 +43,10 @@ export function createGarage(opts:{
   document.getElementById('reset-tuning')!.onclick=()=>{opts.change({...DEFAULT_CAR_TUNING});update();};
   document.getElementById('test-horn')!.onclick=opts.horn;
   document.getElementById('test-engine')!.onclick=opts.engine;
+  const shake=document.getElementById('shake-setting') as HTMLSelectElement;
+  try{shake.value=localStorage.getItem('ghoraz-shake')??'normal';}catch{}
+  if(!shake.value)shake.value='normal';
+  const applyShake=()=>{opts.shake(shake.value as 'normal'|'reduced'|'off');try{localStorage.setItem('ghoraz-shake',shake.value);}catch{}};shake.onchange=applyShake;applyShake();
   const quality=document.getElementById('quality-setting') as HTMLSelectElement,chaos=document.getElementById('chaos-setting') as HTMLSelectElement;
   try{quality.value=localStorage.getItem('ghoraz-quality')??'auto';chaos.value=localStorage.getItem('ghoraz-chaos')??'normal';}catch{}
   if(!quality.value)quality.value='auto';if(!chaos.value)chaos.value='normal';

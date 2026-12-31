@@ -19,7 +19,8 @@ export function createMotion() {
     const target = input === undefined
       ? clamp(Math.atan((2.8 * yawRate) / Math.max(mps, 4)) , 0.5)
       : input;
-    steer += (target - steer) * Math.min(1, 10 * dt);
+    // Player input is already smoothed and limited by physics; NPCs retain visual damping.
+    steer = input === undefined ? steer + (target - steer) * (1 - Math.exp(-10 * dt)) : target;
     const r = spring(roll, clamp(yawRate * mps * 0.004, 0.06), dt);
     const p = spring(pitch, clamp(-accel * 0.0028, 0.035), dt);
     for (const part of [rig.body, rig.car.userData.model]) if (part) { part.rotation.z = r; part.rotation.x = p; }

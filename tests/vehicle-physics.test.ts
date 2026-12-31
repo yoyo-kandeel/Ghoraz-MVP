@@ -1,4 +1,5 @@
 import './lamps.test';
+import { testDriveInputs } from './input.test';
 import assert from 'node:assert/strict';
 import { createInitialCarState, stepArcadeCarPhysics } from '../src/game/arcadeCarController';
 import { physicsFor } from '../src/game/vehicleProfiles';
@@ -60,3 +61,24 @@ wrong.crashed=true;
 stepTraffic([wrong], {x:laneX(0), z:0,yaw:0,spec:specOf('basic'),speed:0},false,dt);
 assert.ok(wrong.speed<0 && wrong.speed>-18);
 console.log('Vehicle physics tests passed');
+
+// Steering latency regression: rapid response, reversal and settling at rest,
+// without increasing the high-speed curvature/traction limits.
+for (const kph of [0, 25, 100, 200]) {
+  const p = physicsFor('flagship-luxury-saloon');
+  let s = {...createInitialCarState(), vz:kph/3.6, speedKmh:kph};
+  const limit = Math.min(.50, Math.atan(p.wheelbase * p.lateralAccel / Math.max(5, (kph/3.6)**2)));
+  s = stepArcadeCarPhysics(s, {...coast, steer:1}, dt, p);
+  assert.ok(s.wheelAngle > limit * .30, 'first step steering response');
+  for(let i=0;i<5;i++) s = stepArcadeCarPhysics(s, {...coast, steer:1},dt,p);
+  assert.ok(s.wheelAngle > limit*.88, '90% in about 100ms');
+  for(let i=0;i<3;i++) s = stepArcadeCarPhysics(s, {...coast, steer:-1},dt,p);
+  assert.ok(s.wheelAngle < 0, 'direction reversal inside 50ms');
+  if(kph === 0) {
+    for(let i=0;i<6;i++) s = stepArcadeCarPhysics(s,coast,dt,p);
+    assert.ok(Math.abs(s.wheelAngle)<.02, 'quick wheel return at rest');
+  }
+}
+console.log('Steering response tests passed');
+
+testDriveInputs();

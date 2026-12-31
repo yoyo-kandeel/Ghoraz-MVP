@@ -31,6 +31,16 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
 #buttons { position:fixed; top:16px; right:240px; display:flex; gap:8px; }
 #buttons button { padding:7px 12px; border-radius:8px; border:1px solid #1A2234; background:var(--card); color:var(--text); cursor:pointer; font:inherit; }
 #status { position:fixed; top:56px; width:100%; text-align:center; color:var(--gold); font-weight:900; pointer-events:none; }
+#touch-drive {display:none;position:fixed;inset:auto 10px 8px;z-index:3;direction:ltr;justify-content:space-between;pointer-events:none;}
+#touch-drive > div {display:flex;gap:8px;}
+#touch-drive button {min-width:52px;height:54px;padding:0 8px;border:1px solid #ffffff35;border-radius:12px;background:#10171dcc;color:white;font:700 18px system-ui;touch-action:none;user-select:none;pointer-events:auto;}
+#touch-drive button.pressed {background:#ef6c3d;color:#090b10;}
+@media (any-pointer:coarse) {
+  #touch-drive {display:flex;}
+  #speedo {bottom:80px!important;}
+  #help {bottom:80px!important;}
+  body > small {bottom:65px;}
+}
 /* Realistic edition: unobtrusive instrument panel, same HUD values and controls. */
 :root { --card:rgba(16,23,29,.82); --boost:#ef6c3d; --gold:#ffc35e; }
 .card {border-color:rgba(228,236,245,.16);border-radius:10px;box-shadow:0 5px 22px #0002;}
@@ -83,6 +93,10 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
 <div id="status"></div>
 <select id="car-picker" dir="rtl" aria-label="اختيار السيارة"></select>
 <div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/ساعة</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div></div>
+<div id="touch-drive" aria-label="التحكم باللمس">
+  <div><button type="button" data-drive="KeyA" aria-label="شمال">◀</button><button type="button" data-drive="KeyD" aria-label="يمين">▶</button></div>
+  <div><button type="button" data-drive="Space" aria-label="فرامل اليد">P</button><button type="button" data-drive="KeyS" aria-label="فرامل ورجوع">▼</button><button type="button" data-drive="KeyW" aria-label="بنزين">▲</button></div>
+</div>
 <details class="card" id="help"><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>تسارع</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>فرامل اليد</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>إشارات التحذير</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>بوق السيارة</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
 <small dir="rtl">نماذج السيارات: <bdi dir="ltr">vinish.dev · CC BY 4.0</bdi></small>
 <script type="module" src="/src/main.ts"></script>

@@ -55,10 +55,16 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
     Math.sqrt(Math.max(.22, 1 - (Math.abs(longitudinal) / (physics.brakeForce + 1.5)) ** 2));
   // Curvature limit prevents abrupt lateral movement at highway speed.
   const maxAngle = Math.min(.50, Math.atan(physics.wheelbase * allowance / Math.max(5, speed * speed)));
-  const correction = Math.abs(steer) < .01 && !drift ? clamp(-state.yaw * 4.5, -1, 1) * (v < 0 ? -1 : 1) : steer;
+  // Only the straight-highway heading assist acts on release, never against active input.
+  const correction = Math.abs(steer) < .01 && !drift
+    ? (speed > .5 ? clamp(-state.yaw * 4.5, -1, 1) * (v < 0 ? -1 : 1) : 0)
+    : steer;
   const target = correction * maxAngle;
-  const wheelAngle = approach(state.wheelAngle, target, h * (.11 + maxAngle * 2.8));
-  const actualAngle = clamp(wheelAngle, -maxAngle, maxAngle);
+  // Fast, frame-rate-independent steering. Rate scales with the permitted angle,
+  // so a small high-speed steering range is not subjected to unnecessary lag.
+  const previousAngle = clamp(state.wheelAngle, -maxAngle, maxAngle);
+  const response = Math.abs(steer) < .01 ? 30 : 24;
+  const actualAngle = previousAngle + (target - previousAngle) * (1 - Math.exp(-h * response));
   const net = longitudinal - Math.sign(v) * drag;
   v += net * h;
   if (oldV > 0 && v < 0 || oldV < 0 && v > 0) v = 0;
@@ -66,7 +72,7 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   v = clamp(v, -physics.reverseMaxSpeedKmh / 3.6, top);
   // Highway view: cap heading, not instantaneous position or velocity.
   const targetRate = v / physics.wheelbase * Math.tan(actualAngle);
-  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 8));
+  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 18));
   const maxRate = allowance / Math.max(2, Math.abs(v));
   const yaw = clamp(angle(state.yaw + clamp(yawRate, -maxRate, maxRate) * h), -.30, .30);
   const angularVel = (yaw - state.yaw) / h;

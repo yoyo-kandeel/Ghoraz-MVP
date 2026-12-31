@@ -209,7 +209,7 @@ export function createScene(startup?: StartupProgress) {
       t.lamps(c.spec, cx, cz, cyaw, { signal: c.signal, hazard: c.crashed || c.event === 'broken' || c.event === 'wrong', braking: c.braking, reverse: false, flash: false }, rig.car);
     });
     driftFx(sim.drifting, sim.spec, x, z, player.car.rotation.y, dt);
-    playerMotion(player, lerp(a.travelled, b.travelled), b.speedKmh / 3.6, b.angularVel, dt, b.wheelAngle);
+    playerMotion(player, lerp(a.travelled, b.travelled), b.speedKmh / 3.6, b.angularVel, dt, lerp(a.wheelAngle, b.wheelAngle));
     playerLamps(sim.spec, x, 0, player.car.rotation.y, {
       signal: input.signal, hazard: input.hazard, flash: input.flash,
       braking: b.brakePedal > .05 && !b.isReversing, reverse: b.isReversing,
@@ -230,13 +230,13 @@ export function createScene(startup?: StartupProgress) {
     const fov = base + Math.min(1, b.speedKmh / 240) * 14;
     camera.fov += (fov - camera.fov) * Math.min(1, 3 * dt);
     camera.updateProjectionMatrix();
-    camX += (x - camX) * Math.min(1, 4 * dt);
+    camX += (x - camX) * (1 - Math.exp(-10 * dt));
     const shake = sim.impact * 0.3 + Math.max(0, b.speedKmh - 120) * 0.00012;
     const extra = Math.max(0, sim.spec.len - 4.6); // العربية الطويلة محتاجة كاميرا أبعد وأعلى
     camera.position.set(camX + cx + (Math.random() - 0.5) * shake, cy + extra * 0.4 + (Math.random() - 0.5) * shake, cz - extra * 0.9);
     camera.lookAt(camX * 0.9 + Math.sin(player.car.rotation.y) * (sim.drifting ? 6 : 3), 1, lz);
     const inside = view === 3;
-    const cabin = cockpit(inside, sim.spec, player.car, input.steer);
+    const cabin = cockpit(inside, sim.spec, player.car, lerp(a.wheelAngle, b.wheelAngle));
     const near = inside ? 0.03 : 0.1;
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     if (cabin) {

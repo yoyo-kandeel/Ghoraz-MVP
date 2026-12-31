@@ -42,16 +42,14 @@ function fit(model: THREE.LOD, car: THREE.Object3D, spec: CarSpec): Fitted {
 
 export function createCockpit() {
   const cache = new WeakMap<THREE.LOD, Fitted>();
-  let angle = 0;
   return (inside: boolean, spec: CarSpec, car: THREE.Object3D, steer: number) => {
     const model = car.userData.model as THREE.LOD | null | undefined;
     if (!model) return null;
     let f = cache.get(model);
     if (!f) cache.set(model, (f = fit(model, car, spec)));
     for (const g of f.glass) g.mesh.material = inside ? g.inside : g.out;
-    angle += (-steer * 1.9 - angle) * 0.18;
-    f.wheel?.quaternion.setFromAxisAngle(f.axis, angle);
-    if (!inside) return null;
+    f.wheel?.quaternion.setFromAxisAngle(f.axis, -steer * 9);
+    if (!inside) { model.autoUpdate = true; return null; }
     model.autoUpdate = false;                // أعلى تفاصيل طول ما إنت جوه
     model.levels.forEach((l, i) => (l.object.visible = i === 0));
     car.updateMatrixWorld(true);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gameViewport,mobilePixelRatio,watchViewport } from '../ui/device';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -20,7 +21,7 @@ const speedBlur = {
 };
 
 export function createEffects(
-  renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roadWidth: number,
+  renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roadWidth: number, mobile=false,
 ) {
   // GPU Particles: الحركة كلها في الـ vertex shader
   const pos = new Float32Array(350 * 3);
@@ -47,6 +48,18 @@ export function createEffects(
   dust.frustumCulled = false;
   scene.add(dust);
 
+  // Mobile renders directly: no off-screen bloom/blur/color buffers or extra full-screen passes.
+  if(mobile){
+    dust.visible=false;
+    let mode:'auto'|'high'|'low'='auto', budget=600000, last=performance.now(), mean=16.7, frames=0,lastAdjust=last;
+    const resize=()=>{const {width,height}=gameViewport();renderer.setPixelRatio(mobilePixelRatio(width,height,devicePixelRatio,budget));renderer.setSize(width,height,false);};
+    watchViewport(resize);resize();
+    const draw=()=>{const now=performance.now();mean=mean*.93+Math.min(150,now-last)*.07;last=now;
+      if(mode==='auto'&&++frames%12===0&&now-lastAdjust>1500){lastAdjust=now;const next=mean>38?Math.max(260000,budget*.80):mean<22?Math.min(750000,budget*1.12):budget;if(next!==budget){budget=next;resize();}}
+      renderer.render(scene,camera);
+    };
+    return Object.assign(draw,{setQuality:(q:'auto'|'high'|'low')=>{mode=q;budget=q==='high'?900000:q==='low'?300000:600000;renderer.shadowMap.enabled=false;resize();}});
+  }
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.13, 0.32, 1.6));

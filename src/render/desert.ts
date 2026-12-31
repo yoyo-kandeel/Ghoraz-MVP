@@ -11,17 +11,17 @@ function elevation(x:number,z:number) {
 }
 
 /** Continuous desert corridor; repeatable terrain with planted rocks and layered silhouettes. */
-export function createDesert(startup?: StartupProgress) {
-  const ground=surface('aerial_sand',[100,225],8,startup);
+export function createDesert(startup?: StartupProgress,mobile=false) {
+  const ground=surface('aerial_sand',[100,225],mobile?2:8,startup,mobile);
   const group=new THREE.Group();
-  const geo=new THREE.PlaneGeometry(400,900,140,300).rotateX(-Math.PI/2);
+  const geo=new THREE.PlaneGeometry(400,900,mobile?48:140,mobile?90:300).rotateX(-Math.PI/2);
   const p=geo.attributes.position;
   for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)));
   geo.computeVertexNormals();
   const terrain=new THREE.Mesh(geo,ground.material); terrain.receiveShadow=true; group.add(terrain);
 
   const rand=random(9921), dummy=new THREE.Object3D();
-  const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),
+  const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,mobile?0:1),
     new THREE.MeshStandardMaterial({color:0xc0a281,roughness:.98,flatShading:true}),270);
   for(let i=0;i<90;i++){
     const sign=rand()>.5?1:-1, x=sign*(65+rand()*35);
@@ -34,7 +34,7 @@ export function createDesert(startup?: StartupProgress) {
       stones.setMatrixAt(i*3+k,dummy.matrix);stones.setColorAt(i*3+k,color);
     }
   }
-  stones.receiveShadow=true; group.add(stones);
+  stones.receiveShadow=true; if(!mobile)group.add(stones);
 
   // Mountain silhouettes live well outside the driveable corridor and stay at the horizon.
   const distant=new THREE.Group();

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
 
 /** يسحب شكل جانبي (z, y) بعرض العربية ويدوّر الحواف */
-function extrude(s: THREE.Shape, width: number, bevel: number) {
+function extrude(s: THREE.Shape, width: number, bevel: number, simple=false) {
   const depth = width - bevel * 2;
   return new THREE.ExtrudeGeometry(s, {
-    depth, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: 5, curveSegments: 24,
+    depth, bevelThickness: bevel, bevelSize: bevel * 0.6, bevelSegments: simple?1:5, curveSegments: simple?5:24,
   }).rotateY(-Math.PI / 2).translate(depth / 2, 0, 0);
 }
 
@@ -27,6 +27,8 @@ const roofShape = new THREE.Shape()
   .quadraticCurveTo(-0.3, 1.58, -0.95, 1.49);
 
 const bodyGeo = extrude(bodyShape, 1.86, 0.18);
+export const simpleBody=extrude(bodyShape,1.86,.10,true),simpleCabin=extrude(cabinShape,1.56,.06,true),simpleTyre=new THREE.CylinderGeometry(.38,.38,.3,10).rotateZ(Math.PI/2);
+export const simpleRoof=extrude(roofShape,1.46,.05,true);
 const cabinGeo = extrude(cabinShape, 1.56, 0.14);
 const roofGeo = extrude(roofShape, 1.46, 0.1);
 const tyreGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.3, 32).rotateZ(Math.PI / 2);
@@ -58,11 +60,11 @@ const shadowMat = new THREE.MeshBasicMaterial({
   map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false,
 });
 
-export function makeCar(color: number) {
+export function makeCar(color: number, simple=false) {
   const car = new THREE.Group();
   const body = new THREE.Group();
   car.add(body);
-  const paint = new THREE.MeshPhysicalMaterial({
+  const paint = simple?new THREE.MeshStandardMaterial({color,metalness:.25,roughness:.48}):new THREE.MeshPhysicalMaterial({
     color, metalness: 0.65, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08,
   });
   const tail = new THREE.MeshStandardMaterial({ color: 0x300000, emissive: 0xff1a1a, emissiveIntensity: 0.8 });
@@ -73,19 +75,19 @@ export function makeCar(color: number) {
     return mesh;
   };
   add(shadowGeo, shadowMat, 0, 0.03, 0, car);
-  add(bodyGeo, paint).castShadow = true;
-  add(roofGeo, paint).castShadow = true;
-  add(cabinGeo, glass);
-  for (const x of [-0.4, 0.4]) add(boxGeo, seat, x, 1.2, -0.35).scale.set(0.5, 0.45, 0.18);
+  add(simple?simpleBody:bodyGeo, paint).castShadow = !simple;
+  if(!simple)add(roofGeo, paint).castShadow = true;
+  add(simple?simpleCabin:cabinGeo, simple?seat:glass);
+  if(!simple) for (const x of [-0.4, 0.4]) add(boxGeo, seat, x, 1.2, -0.35).scale.set(0.5, 0.45, 0.18);
   for (const x of [-0.6, 0.6]) {
     add(lampGeo, head, x, 0.68, 2.15).scale.set(0.4, 0.11, 0.08);
     add(lampGeo, tail, x, 0.78, -2.13).scale.set(0.48, 0.1, 0.08);
   }
   const wheels = [-0.82, 0.82].flatMap(x => [-1.4, 1.4].map(z => {
-    const w = add(tyreGeo, tyre, x, 0.38, z, car);
-    w.castShadow = true;
-    add(rimGeo, chrome, 0, 0, 0, w);
-    add(boxGeo, tyre, 0, 0, 0, w).scale.set(0.33, 0.07, 0.44); // يبيّن دوران العجلة
+    const w = add(simple?simpleTyre:tyreGeo, tyre, x, 0.38, z, car);
+    w.castShadow = !simple;
+    if(!simple){add(rimGeo, chrome, 0, 0, 0, w);
+    add(boxGeo, tyre, 0, 0, 0, w).scale.set(0.33, 0.07, 0.44);} // يبيّن دوران العجلة
     return w;
   }));
   return { car, body, wheels, tail };

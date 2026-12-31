@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { ROAD_IDS, ROADS, projectX, junctionAt, tangent, junctionDistance, centerline, roadRenderAnchor, roadTextureEpoch, roadTextureUv } from '../game/roadNetwork';
 /** Pooled strips and instances; road, collision bands, connections share one geometry source. */
-export function createRoadNetwork(scene:THREE.Scene,asphalt:THREE.MeshStandardMaterial){
+export function createRoadNetwork(scene:THREE.Scene,asphalt:THREE.MeshStandardMaterial,mobile=false){
   const root=new THREE.Group();scene.add(root);
-  const STEP=4,N=180,geometry=new THREE.BufferGeometry();
+  const STEP=4,N=mobile?116:180,geometry=new THREE.BufferGeometry();
   const pos=new Float32Array(N*4*4*3),uv=new Float32Array(N*4*4*2),normals=new Float32Array(pos.length);
   const indices:number[]=[];
   for(let i=0;i<N*4;i++){const k=i*4;indices.push(k,k+1,k+2,k+2,k+1,k+3);}
@@ -37,7 +37,7 @@ export function createRoadNetwork(scene:THREE.Scene,asphalt:THREE.MeshStandardMa
     if(origin===builtAnchor)return;
     builtAnchor=origin;
     const epoch=roadTextureEpoch(origin);
-    const start=Math.floor(origin/STEP)*STEP-360;let strip=0,iLine=0,iEdge=0,iRail=0,iPost=0,iReflect=0;
+    const start=Math.floor(origin/STEP)*STEP-N*STEP/2;let strip=0,iLine=0,iEdge=0,iRail=0,iPost=0,iReflect=0;
     const quad=(lo:number,hi:number,z:number)=>{
       const points=[[lo,z],[lo,z+STEP],[hi,z],[hi,z+STEP]];
       for(let k=0;k<4;k++){const [x,s]=points[k];const i=strip*4+k;pos.set([projectX(x,s,origin),0,s-origin],i*3);uv.set(roadTextureUv(x,s,epoch),i*2);}
@@ -55,7 +55,7 @@ export function createRoadNetwork(scene:THREE.Scene,asphalt:THREE.MeshStandardMa
           const x=r.center+side*(r.half+.15),rail=r.center+side*half;
           put(edges,iEdge++,x,m,.015,.13,.02,STEP+.08,origin);
           put(rails,iRail++,rail,m,.62,.15,.28,STEP+.12,origin);
-          if(i%2===0){put(posts,iPost++,rail,m,.35,.14,.7,.16,origin);put(reflectors,iReflect++,rail,m,.79,.2,.09,.12,origin);}
+          if(i%(mobile?3:2)===0){put(posts,iPost++,rail,m,.35,.14,.7,.16,origin);put(reflectors,iReflect++,rail,m,.79,.2,.09,.12,origin);}
         }
       }
       if(j==='uturn')quad(7.99,16.01,z);

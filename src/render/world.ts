@@ -12,7 +12,7 @@ const SPAN = 600, OPPOSITE = 24; // مركز الاتجاه الراجع (+X = �
 const wrap = (z: number) => (((z + SPAN/2) % SPAN + SPAN) % SPAN) - SPAN/2;
 const std = (color: number, roughness = 0.8, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
-export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMaterial) {
+export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMaterial,mobile=false) {
   const scroll: { o: THREE.Object3D; z: number }[] = [];
   const unit = new THREE.BoxGeometry(1, 1, 1);
   const box = (p: THREE.Object3D, w: number, h: number, l: number, m: THREE.Material, x: number, y: number, z = 0) => {
@@ -48,7 +48,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     const g = move(z);
     mesh.position.set(x, h / 2, 0);
     g.add(mesh);
-    for(let y=3;y<h;y+=3) box(g,w+.18,.12,w+.18,concreteWall,x,y);
+    for(let y=3;y<h;y+=mobile?9:3) box(g,w+.18,.12,w+.18,concreteWall,x,y);
     box(g, w * 0.55, 3, w * 0.55, steel, x, h + 1.5);
     box(g, 0.15, 6, 0.15, steel, x, h + 6);
   };
@@ -61,7 +61,7 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     const cyl = new THREE.Mesh(glassGeo, std(0x6fa3c7, 0.08, 0.9));
     cyl.position.set(x + side * 4, 17, 0);
     g.add(cyl);
-    for (let y = 4; y < 34; y += 4) box(g, 9.6, 0.15, 9.6, steel, x + side * 4, y);
+    for (let y = 4; y < 34; y += mobile?12:4) box(g, 9.6, 0.15, 9.6, steel, x + side * 4, y);
     const low = move(z + 85);
     box(low, 12, 5, 20, white, x + side * 2, 2.5);
     for (const y of [1.6, 3.6]) box(low, 12.2, 0.8, 18, band, x + side * 2, y);
@@ -121,10 +121,10 @@ export function createWorld(scene: THREE.Scene, asphalt: THREE.MeshStandardMater
     }),
   );
   sand.frustumCulled = false;
-  scene.add(sand);
+  if(!mobile)scene.add(sand);
 
   return (playerZ: number, dt: number) => {
-    for(const s of scroll){const rel=wrap(s.z-playerZ);s.o.position.set(projectX(0,playerZ+rel,playerZ),0,rel);s.o.rotation.y=tangent(playerZ+rel);s.o.visible=!s.o.userData.crossingStructure||!junctionAt(playerZ+rel);}
+    for(const s of scroll){const rel=wrap(s.z-playerZ);s.o.position.set(projectX(0,playerZ+rel,playerZ),0,rel);s.o.rotation.y=tangent(playerZ+rel);s.o.visible=(!mobile||Math.abs(rel)<245)&&(!s.o.userData.crossingStructure||!junctionAt(playerZ+rel));}
     uniforms.wind.value = (uniforms.wind.value + dt * 2.5) % 30;
     uniforms.travel.value = playerZ % 100;
   };

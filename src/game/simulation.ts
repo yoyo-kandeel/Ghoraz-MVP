@@ -16,6 +16,7 @@ export class Simulation {
   traffic = createTraffic();
   impact = 0;
   drifting = false;
+  steeringScale=1;
   warning = '';
   chaos: ChaosLevel = 'normal';
   tuning: CarTuningConfig = {...DEFAULT_CAR_TUNING};
@@ -35,10 +36,10 @@ export class Simulation {
     const base = Math.cos(previous.yaw)>=0?0:Math.PI;
     // At manoeuvring speeds or substantial steering angles the player drives freely.
     // Reintroduce the gentle straightening aid only when already near a highway heading.
-    const free = previous.speedKmh<40 || junctionAt(previous.z)!==null || Math.abs(Math.sin(previous.yaw))>.38 || Math.abs(input.steer)>.01;
+    const free = previous.speedKmh<35 || junctionAt(previous.z)!==null || Math.abs(Math.sin(previous.yaw))>.48 || Math.abs(input.steer)>.01;
     const p = this.physics;
     const limit = this.junction ? p.maxSpeedKmh : this.road==='service'?Math.min(p.maxSpeedKmh,65):p.maxSpeedKmh;
-    let next = stepArcadeCarPhysics(previous, input, dt, {...p,maxSpeedKmh:limit}, free?null:base);
+    let next = stepArcadeCarPhysics(previous, input, dt, {...p,maxSpeedKmh:limit,lateralAccel:p.lateralAccel*this.steeringScale}, free?null:base);
     const dir = Math.abs(next.vz)>1?Math.sign(next.vz):this.passDirection;
     if(dir!==this.passDirection){for(const c of this.traffic){c.armed=false;c.minGap=Infinity;}this.passDirection=dir;}
     const yaw = next.yaw;

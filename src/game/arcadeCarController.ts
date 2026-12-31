@@ -52,8 +52,8 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   const drift = input.handbrake && speed > 8;
   if (input.handbrake) longitudinal -= Math.sign(v) * 3.4;
   // Arcade tyre limits: quicker lateral response but still class-dependent.
-  const allowance = physics.lateralAccel * (drift ? .92 : 1.52) *
-    Math.sqrt(Math.max(.22, 1 - (Math.abs(longitudinal) / (physics.brakeForce + 1.5)) ** 2));
+  const allowance = physics.lateralAccel * (drift ? 1.10 : 2.65) *
+    Math.sqrt(Math.max(.55, 1 - (Math.abs(longitudinal) / (physics.brakeForce + 1.5)) ** 2));
   // Curvature limit prevents abrupt lateral movement at highway speed.
   const maxAngle = Math.min(.90, Math.atan(physics.wheelbase * allowance / Math.max(5, speed * speed)));
   // Only the straight-highway heading assist acts on release, never against active input.
@@ -64,12 +64,12 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   // Fast, frame-rate-independent steering. Rate scales with the permitted angle,
   // so a small high-speed steering range is not subjected to unnecessary lag.
   const previousAngle = clamp(state.wheelAngle, -maxAngle, maxAngle);
-  const response = Math.abs(steer) < .01 ? 46 : 44;
+  const response = Math.abs(steer) < .01 ? 70 : 68;
   const actualAngle = previousAngle + (target - previousAngle) * (1 - Math.exp(-h * response));
   // At full lock from low speed, avoid accelerating out of the tight-turn regime.
   // The limiter does not brake or limit a fast lane change.
-  if(Math.abs(steer)>.85 && speed<9 && longitudinal>0){
-    const turnSpeed=3.7;
+  if(Math.abs(steer)>.85 && speed<5.5 && longitudinal>0){
+    const turnSpeed=5.1;
     longitudinal=speed>turnSpeed? -Math.min(2.2,(speed-turnSpeed)*1.2)
       : longitudinal*clamp((turnSpeed-speed)/1.1,0,1);
   }
@@ -80,14 +80,14 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   v = clamp(v, -physics.reverseMaxSpeedKmh / 3.6, top);
   // The heading assist only helps on release. No hard yaw clamp: a held steering input can rotate through 360 degrees.
   const targetRate = v / physics.wheelbase * Math.tan(actualAngle);
-  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 36));
+  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 60));
   const maxRate = allowance / Math.max(2, Math.abs(v));
   const proposed = angle(state.yaw + clamp(yawRate, -maxRate, maxRate) * h);
   const yaw = proposed;
   const delta = angle(yaw - state.yaw);
   const angularVel = delta / h;
   const forward = v * Math.cos(delta) + lateral * Math.sin(delta);
-  lateral = (lateral * Math.cos(delta) - v * Math.sin(delta)) * Math.exp(-(drift ? physics.driftLateralGrip : physics.lateralGrip) * h);
+  lateral = (lateral * Math.cos(delta) - v * Math.sin(delta)) * Math.exp(-(drift ? physics.driftLateralGrip : physics.lateralGrip*1.7) * h);
   const vx = Math.sin(yaw) * forward + Math.cos(yaw) * lateral;
   const vz = Math.cos(yaw) * forward - Math.sin(yaw) * lateral;
   return { x: state.x + vx * h, z: state.z + vz * h, vx, vz, yaw, angularVel,

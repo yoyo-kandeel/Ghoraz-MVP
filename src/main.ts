@@ -1,8 +1,11 @@
 import { startFixedLoop } from './game/fixedLoop';
+import { registerSpec } from './game/specs';
+import { physicsFor } from './game/vehicleProfiles';
 import { Simulation } from './game/simulation';
 import { createTraffic,reseedTraffic } from './game/traffic';
 import { Drivetrain } from './game/drivetrain';
 import { createGarage,readTuning,writeTuning } from './ui/garage';
+import { isMobileDevice } from './ui/device';
 import { createMobileSettings } from './ui/mobile';
 import { createKeyboard } from './input/keyboard';
 import { createSoundEngine } from './game/soundEngine';
@@ -36,14 +39,22 @@ async function start() {
   try { saved = localStorage.getItem('car') ?? ''; } catch { /* التخزين مقفول */ }
   const byId = (id: string) => CARS.find(c => c.id === id);
   const first = byId(saved) ?? byId(DEFAULT_CAR) ?? CARS[0];
-  const starters = [...new Set([first, ...STARTERS.map(byId)])].filter((c): c is Car => Boolean(c));
+  const mobile=isMobileDevice();
+  document.body.classList.toggle('mobile-device',mobile);
+  if(mobile)for(const car of CARS){
+    const p=physicsFor(car.id),heavy=p.massKg>5000;
+    // NPC dimensions are class estimates until the selected car's GLB is measured.
+    const len=heavy?Math.min(13,p.wheelbase+4):4.4,wid=heavy?2.5:1.9;
+    registerSpec({id:car.id,len,wid,mass:p.massKg/1000});
+  }
+  const starters = [...new Set([first, ...(mobile?[]:STARTERS.map(byId))])].filter((c): c is Car => Boolean(c));
 
-  const loading = new StartupProgress([...starters.map(c => c.id + '.glb'), ...INITIAL_ENVIRONMENT_FILES]);
+  const loading = new StartupProgress([...starters.map(c => c.id + '.glb'), ...INITIAL_ENVIRONMENT_FILES.filter(f=>!mobile||f.endsWith('_diff.jpg'))]);
   try {
     // Let the static loading screen paint before allocating the WebGL scene.
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const preparingCars = Promise.all(starters.map(c => prepare(c, loading)));
-    const render = createScene(loading);
+    const render = createScene(loading,mobile);
     await Promise.all([preparingCars, render.ready]);
     loading.preparing();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
@@ -52,7 +63,8 @@ async function start() {
     const sim = new Simulation();
     sim.traffic = createTraffic(); // المرور بيختار من اللي اتحمّل بس
     const keys = createKeyboard(), sound = createSoundEngine(), feedback = createFeedback(sound), drivetrain=new Drivetrain();
-    createMobileSettings(keys.clear);
+    createMobileSettings(keys.clear,v=>sim.steeringScale=v);
+    let nextHud=0;
     let paused=false;let drive=drivetrain.update(0,0,0,false,1/60);let warning='',roadStatus='';let shifted=false,lifted=false;
 
     for (const c of CARS) picker.add(new Option(c.name, c.id));
@@ -84,7 +96,7 @@ async function start() {
 
     // الباقي واحد واحد علشان ما يزحمش الشبكة، وكل ما واحد يجهز يظهر في المرور
     void (async () => {
-      for (const car of CARS) await prepare(car);
+      if(!mobile)for (const car of CARS) await prepare(car);
     })();
 
     const muteButton = el('mute');
@@ -98,6 +110,7 @@ async function start() {
       alpha => {
         const input = keys.read();
         render(sim,paused?1:alpha,input,drive);
+        const now=performance.now();if(mobile&&now<nextHud)return;nextHud=now+66;
         const live=!feedback.over&&!paused,p=sim.player;
         const audioTraffic=live?sim.traffic.map(c=>({distance:Math.hypot(c.x-p.x,c.z-p.z),pan:Math.max(-1,Math.min(1,(c.x-p.x)/12)),speed:Math.abs(c.speed)*3.6})).filter(c=>c.distance<70).sort((a,b)=>a.distance-b.distance).slice(0,3):[];
         sound.update({carId:sim.spec.id,speedKmh:live?p.speedKmh:0,throttle:live?p.throttlePedal:0,drifting:live&&sim.drifting,horn:live&&input.horn,drive:live?{...drive,shifted,lifted}:{...drive,rpm:850,boost:0,shifted:false,lifted:false},tuning:sim.tuning,inside:render.isInside(),shoulder:live&&sim.shoulder,brake:p.brakePedal,reverse:p.isReversing,traffic:audioTraffic});

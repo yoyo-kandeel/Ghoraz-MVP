@@ -53,15 +53,14 @@ function sunDirection(texture: THREE.DataTexture, fallbackDir: number[]) {
   return new THREE.Vector3(Math.cos(az)*Math.cos(el), Math.sin(el), Math.sin(az)*Math.cos(el)).normalize();
 }
 
-export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, startup?: StartupProgress) {
+export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, startup?: StartupProgress, mobile=false) {
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  const initial = pmrem.fromScene(room, 0.04); room.dispose();
+  const initial = mobile ? (()=>{const tex=fallback(TIMES[0],0);const env=pmrem.fromEquirectangular(tex);tex.dispose();return env;})() : (()=>{const room=new RoomEnvironment();const env=pmrem.fromScene(room,.04);room.dispose();return env;})();
   scene.environment = initial.texture;
   const fog = new THREE.FogExp2(0, .007);
   const hemi = new THREE.HemisphereLight(0xc5dbff, 0xb69772, 1);
   const sun = new THREE.DirectionalLight(0xffffff, 1);
-  sun.castShadow = true;
+  sun.castShadow = !mobile;
   const shadow = sun.shadow;
   shadow.mapSize.set(1024, 1024);
   Object.assign(shadow.camera, { left: -25, right: 25, top: 25, bottom: -25, near: 1, far: 115 });
@@ -81,6 +80,7 @@ export function createSky(scene: THREE.Scene, renderer: THREE.WebGLRenderer, sta
     hemi.intensity = t.hemi; sun.intensity = t.sun; sun.color.set(t.sunColor);
     scene.environmentIntensity = t.env;
     direction = new THREE.Vector3(...t.dir).normalize();
+    if(mobile)return Promise.resolve();
     let load = cached.get(slot);
     if (!load) {
       const key = t.hdr + '.hdr';

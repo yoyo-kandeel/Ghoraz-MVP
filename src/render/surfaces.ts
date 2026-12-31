@@ -7,7 +7,7 @@ export function random(seed: number) {
 }
 
 // All channels have deterministic, usable fallbacks while the local CC0 maps load.
-export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, number], anisotropy = 8, startup?: StartupProgress) {
+export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, number], anisotropy = 8, startup?: StartupProgress, mobile=false) {
   const sand = name === 'aerial_sand';
   const size = 128, rand = random(sand ? 124 : 72);
   const colors = new Uint8Array(size*size*4), normals = new Uint8Array(colors.length), rough = new Uint8Array(colors.length);
@@ -29,12 +29,12 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
     return configure(t,color);
   };
   const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff, map:data(colors,true), normalMap:data(normals,false), roughnessMap:data(rough,false),
+    color: 0xffffff, map:data(colors,true), normalMap:mobile?null:data(normals,false), roughnessMap:mobile?null:data(rough,false),
     roughness: .98, normalScale:new THREE.Vector2(sand?.38:.52,sand?.38:.52),
   });
   const loader = new THREE.TextureLoader();
   const channels = [['diff','map'],['nor_gl','normalMap'],['rough','roughnessMap']] as const;
-  const ready = Promise.all(channels.map(async ([suffix,key]) => {
+  const ready = Promise.all(channels.filter(([,key])=>!mobile||key==='map').map(async ([suffix,key]) => {
     const file = name+'_'+suffix+'.jpg';
     const url = import.meta.env.BASE_URL+'realistic/'+file;
     const task = async (report: (loaded:number,total?:number)=>void) => {
@@ -46,13 +46,18 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
     try {
       const texture = await (startup ? startup.track(file, task) : task(() => {}));
       const old = material[key]!;
+      if(mobile && texture.image.width>1024){
+        const canvas=document.createElement('canvas');canvas.width=1024;canvas.height=Math.max(1,Math.round(texture.image.height*1024/texture.image.width));
+        canvas.getContext('2d')!.drawImage(texture.image,0,0,canvas.width,canvas.height);
+        texture.image=canvas;texture.needsUpdate=true;
+      }
       configure(texture,key==='map'); texture.offset.copy(old.offset);
       material[key]=texture; material.needsUpdate=true; old.dispose();
     } catch { console.warn('خامة احتياطية: '+name+'/'+suffix); }
   }));
   // Layer wide variations on top of the scanned micro texture. They scroll with world distance.
   const travel={value:0};
-  material.onBeforeCompile=s=>{
+  if(!mobile) material.onBeforeCompile=s=>{
     s.uniforms.terrainTravel=travel;
     s.vertexShader=s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 groundPosition;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n'+(sand?'groundPosition=(modelMatrix*vec4(position,1.0)).xyz;':'groundPosition=vec3(uv.x*16.,0.,uv.y*600.);'));

@@ -1,6 +1,7 @@
 import './lamps.test';
 import './road-render.test';
 import './road-garage.test';
+import {mobilePixelRatio} from '../src/ui/device';
 import { testDriveInputs } from './input.test';
 import assert from 'node:assert/strict';
 import { createInitialCarState, stepArcadeCarPhysics } from '../src/game/arcadeCarController';
@@ -45,7 +46,7 @@ for (const kph of [100, 200]) {
     time += dt; x = s.x;
   }
   console.log(kph, 'km/h lane:',time.toFixed(2),'s, peak lateral accel:',peak.toFixed(2),'m/s²');
-  assert.ok(time > .9 && time < 1.35 && x >= 3.6 && peak < 6.5, 'improved lane-change time with bounded arcade grip');
+  assert.ok(time > .68 && time < 1.05 && x >= 3.6 && peak < 12, 'improved lane-change time with bounded arcade grip');
 }
 const p = physicsFor('flagship-luxury-saloon');
 let s = {...createInitialCarState(), vz:100/3.6, speedKmh:100};
@@ -69,7 +70,7 @@ console.log('Vehicle physics tests passed');
 for (const kph of [0, 25, 100, 200]) {
   const p = physicsFor('flagship-luxury-saloon');
   let s = {...createInitialCarState(), vz:kph/3.6, speedKmh:kph};
-  const limit = Math.min(.90, Math.atan(p.wheelbase * p.lateralAccel * 1.52 / Math.max(5, (kph/3.6)**2)));
+  const limit = Math.min(.90, Math.atan(p.wheelbase * p.lateralAccel * 2.65 / Math.max(5, (kph/3.6)**2)));
   s = stepArcadeCarPhysics(s, {...coast, steer:1}, dt, p);
   assert.ok(s.wheelAngle > limit * .30, 'first step steering response');
   for(let i=0;i<5;i++) s = stepArcadeCarPhysics(s, {...coast, steer:1},dt,p);
@@ -84,3 +85,26 @@ for (const kph of [0, 25, 100, 200]) {
 console.log('Steering response tests passed');
 
 testDriveInputs();
+
+// Steering responds in the screen direction immediately; release settles instead of
+// continuing across several lanes. The same sign works when facing the return road.
+for(const yaw of [0,Math.PI])for(const direction of [-1,1]){
+  const p=physicsFor('v12-grand-tourer'),v=100/3.6;
+  let s={...createInitialCarState(0,0,yaw),vx:Math.sin(yaw)*v,vz:Math.cos(yaw)*v,speedKmh:100};
+  for(let i=0;i<18;i++)s=stepArcadeCarPhysics(s,{...drive,steer:direction},dt,p,null);
+  const signedHeading=Math.atan2(Math.sin(s.yaw-yaw),Math.cos(s.yaw-yaw));
+  assert.ok(signedHeading*direction>.035,'immediate yaw in selected screen direction');
+  assert.ok((s.x*Math.cos(yaw)-s.z*Math.sin(yaw))*direction>.2,'immediate lateral movement even under throttle');
+  for(let i=0;i<60;i++)s=stepArcadeCarPhysics(s,coast,dt,p,yaw);
+  assert.ok(Math.abs(Math.atan2(Math.sin(s.yaw-yaw),Math.cos(s.yaw-yaw)))<.06,'release recenters highway heading');
+}
+console.log('Loaded-throttle, reverse-road direction and release-settle tests passed');
+
+// Mobile buffer budget protects high-DPR screens without changing the CSS aspect.
+for(const [w,h] of [[320,568],[390,844],[568,320],[844,390]]){
+  const ratio=mobilePixelRatio(w,h,3);
+  assert.ok(ratio>=.8&&ratio<=1.5);
+  assert.ok(w*h*ratio*ratio<=600001,'mobile pixel budget');
+  assert.equal(ratio,mobilePixelRatio(h,w,3),'orientation preserves pixel budget');
+}
+console.log('Mobile pixel budget tests passed');

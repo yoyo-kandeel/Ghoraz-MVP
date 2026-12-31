@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { makeCar } from './carModel';
 import { registerSpec } from '../game/specs';
@@ -44,15 +45,51 @@ function fit(source: THREE.Group, length: number, width: number) {
   return root;
 }
 
+/** Reduce repeated primitives without losing material identities, wheel/steering nodes,
+ * transparent glass sorting or per-light geometry. Merge only compatible siblings. */
+function batchMobile(root:THREE.Group,wheels:WheelRig[]){
+  root.updateMatrixWorld(true);
+  const buckets=new Map<string,{mesh:THREE.Mesh;container:THREE.Object3D;family:string|null}[]>();
+  const spins=new Set(wheels.map(w=>w.spin));
+  const preserve=/paint|rim|alloy|lamp|lens|led|glass|window|mirror|projector|reflector|livery/i;
+  root.traverse(o=>{
+    if(!(o instanceof THREE.Mesh)||Array.isArray(o.material)||o.material.transparent||o.children.length||o.geometry.morphAttributes.position?.length)return;
+    let container:THREE.Object3D=root;
+    for(let p:THREE.Object3D|null=o;p&&p!==root;p=p.parent){
+      if(spins.has(p as THREE.Group)){container=p;break;}
+      if(/steer/i.test(p.name))return; // keep the actual steering wheel separately animatable
+    }
+    const m=o.material,g=o.geometry as THREE.BufferGeometry;
+    const plain=m instanceof THREE.MeshStandardMaterial&&!preserve.test(m.name)&&!m.map&&!m.normalMap&&!m.roughnessMap&&!m.metalnessMap&&!m.aoMap&&!m.emissiveMap&&!m.alphaMap&&!m.vertexColors&&m.emissive.getHex()===0;
+    const family=plain?(m.metalness>.5?'metal':'matte'):null;
+    const attrs=Object.entries(g.attributes).map(([k,a])=>k+':'+a.itemSize+':'+a.normalized+':'+a.array.constructor.name).sort().join('|');
+    const key=container.uuid+'|'+(family??m.uuid)+'|'+Boolean(g.index)+'|'+attrs;
+    const list=buckets.get(key)??[];list.push({mesh:o,container,family});buckets.set(key,list);
+  });
+  for(const list of buckets.values()){
+    if(list.length<2)continue;
+    const {container,family}=list[0],inv=new THREE.Matrix4().copy(container.matrixWorld).invert();
+    const geos=list.map(({mesh})=>{
+      const g=mesh.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,mesh.matrixWorld));
+      if(family){const rgb=(mesh.material as THREE.MeshStandardMaterial).color;const a=new Float32Array(g.attributes.position.count*3);
+        for(let i=0;i<a.length;i+=3){a[i]=rgb.r;a[i+1]=rgb.g;a[i+2]=rgb.b;}g.setAttribute('color',new THREE.BufferAttribute(a,3));}
+      return g;
+    });
+    const merged=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());if(!merged)continue;
+    const first=list[0].mesh,material=family?new THREE.MeshStandardMaterial({vertexColors:true,roughness:family==='metal'?.38:.78,metalness:family==='metal'?.75:.05}):first.material;
+    const mesh=new THREE.Mesh(merged,material);mesh.name=family?'Mobile_'+family:first.name;container.add(mesh);for(const o of list)o.mesh.removeFromParent();
+  }
+}
 /** levels: [رقم نسخة التفاصيل, المسافة اللي تبدأ عندها] */
-export function useModel(rig: ReturnType<typeof makeCar>, url: string, levels: [number, number][], length: number, width = 1.9) {
+export function useModel(rig: ReturnType<typeof makeCar>, url: string, levels: [number, number][], length: number, width = 1.9, mobile=false) {
   rig.car.userData.wanted = url;
   return load(url).then(scenes => {
     if (!scenes || rig.car.userData.wanted !== url) return;
     const lod = new THREE.LOD(), wheels: WheelRig[] = [];
     for (const [level, distance] of levels) {
       const model = fit(scenes[level] ?? scenes[0], length, width);
-      wheels.push(...rigWheels(model));
+      const levelWheels=rigWheels(model);wheels.push(...levelWheels);
+      if(mobile)batchMobile(model,levelWheels);
       lod.addLevel(model, distance);
     }
     rig.car.userData.wheels = wheels;

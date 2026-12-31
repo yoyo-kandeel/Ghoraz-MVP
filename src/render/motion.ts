@@ -27,7 +27,7 @@ export function createMotion() {
     const wheels = rig.car.userData.model ? (rig.car.userData.wheels as WheelRig[] | undefined) : undefined;
     for (const w of wheels ?? []) {
       w.spin.rotation.x = travelled / w.radius % (Math.PI*2);
-      w.steer.rotation.y = w.front ? Math.atan(Math.tan(steer)/(1-w.steer.position.x/2.8*Math.tan(steer))) : 0;
+      w.steer.rotation.y = w.front ? clamp(Math.atan2(Math.tan(steer),Math.max(.30,1-w.steer.position.x/(w.wheelbase??2.8)*Math.tan(steer))),.95) : 0;
     }
     for (const w of rig.wheels) {
       w.rotation.order = 'YXZ';

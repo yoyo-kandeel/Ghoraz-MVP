@@ -8,7 +8,7 @@ import { physicsFor } from '../src/game/vehicleProfiles';
 import { DEFAULT_CAR_TUNING,sanitizeTuning,tunedPhysics } from '../src/game/config/garageTuningSpec';
 import { sampleMix,engineProfile } from '../src/game/engineAudioProfile';
 import { Drivetrain } from '../src/game/drivetrain';
-import { specOf } from '../src/game/specs';
+import { specOf, registerSpec } from '../src/game/specs';
 const dt=1/60,coast={throttle:0,brake:0,steer:0,handbrake:false};
 assert.equal(junctionAt(240),'uturn');assert.equal(junctionAt(620),'service');assert.equal(junctionAt(-560),'uturn');assert.equal(junctionAt(0),null);
 assert.equal(routeAt(24),'return');assert.equal(routeAt(-22),'service');
@@ -91,8 +91,9 @@ for(const worldZ of [-1210,-600,-.1,0,599.9,600,1200,100000]){
     assert.ok(Math.abs(translated-projectX(point,worldZ,origin))<1e-8);
   }
 }
+registerSpec({id:'v12-grand-tourer',len:4.78,wid:2.08,mass:1.85});
 for(const steer of [-1,1]){
-  const turn=new Simulation();turn.traffic=[];
+  const turn=new Simulation();turn.setPlayerSpec('v12-grand-tourer');turn.traffic=[];
   turn.player=createInitialCarState(1.8,100,0);turn.previous=turn.player;
   let total=0,seconds=0;
   for(let i=0;i<1200;i++){

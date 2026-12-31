@@ -1,4 +1,4 @@
-const DRIVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+const DRIVE = ['KeyX', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 const deadzone = (n: number, d = .12) => Math.sign(n) * Math.max(0, (Math.abs(n) - d) / (1 - d));
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 
@@ -78,6 +78,8 @@ export function createKeyboard() {
       return {
         throttle: Math.max(on('KeyW', 'ArrowUp'), clamp01(pad?.buttons[7]?.value ?? 0)),
         brake: Math.max(on('KeyS', 'ArrowDown'), clamp01(pad?.buttons[6]?.value ?? 0)),
+        reverse: Math.max(Number(held('KeyX')),clamp01(pad?.buttons[1]?.value ?? 0)),
+        legacyBrakeReverse: down.has('KeyS') || down.has('ArrowDown') || Boolean(pad?.buttons[6]?.value),
         steer: keySteer || wheelSteer || -deadzone(pad?.axes[0] ?? 0) || 0,
         handbrake: held('Space') || Boolean(pad?.buttons[0]?.pressed),
         flash: held('KeyF'), horn: held('KeyH'), rearLook:held('KeyB'), signal, hazard,

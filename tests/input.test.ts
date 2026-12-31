@@ -9,10 +9,10 @@ export function testDriveInputs() {
     constructor(code: string) { super(); this.dataset = { drive: code }; }
     setPointerCapture() {}
   }
-  const left = new Button('KeyA'), gas = new Button('KeyW'), signal=new Button('KeyQ'), hazard=new Button('KeyZ'), rear=new Button('KeyB');
+  const left = new Button('KeyA'), gas = new Button('KeyW'), signal=new Button('KeyQ'), hazard=new Button('KeyZ'), rear=new Button('KeyB'), reverse=new Button('KeyX'), brake=new Button('KeyS');
   const wheel=Object.assign(new Button('wheel'),{style:{setProperty(){}},getBoundingClientRect:()=>({left:0,width:100})});
   const doc = Object.assign(new EventTarget(), {
-    hidden: false, hasFocus: () => true, querySelectorAll: () => [left, gas,signal,hazard,rear],getElementById:()=>wheel,
+    hidden: false, hasFocus: () => true, querySelectorAll: () => [left, gas,signal,hazard,rear,reverse,brake],getElementById:()=>wheel,
   });
   let pads: unknown[] = [];
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true });
@@ -43,6 +43,12 @@ export function testDriveInputs() {
   event(wheel,'pointermove',{pointerId:6,clientX:90});assert.equal(input.read().steer,-1);
   event(gas,'pointerdown',{pointerId:7});assert.equal(input.read().throttle,1);
   event(wheel,'pointercancel',{pointerId:6});assert.equal(input.read().steer,0);
+  event(reverse,'pointerdown',{pointerId:8});assert.equal(input.read().reverse,1);
+  event(reverse,'pointercancel',{pointerId:8});assert.equal(input.read().reverse,0);
+  event(brake,'pointerdown',{pointerId:9});assert.equal(input.read().brake,1);assert.equal(input.read().legacyBrakeReverse,false);
+  event(brake,'pointerup',{pointerId:9});
+  event(keyboard,'keydown',{code:'KeyS',repeat:false});assert.equal(input.read().legacyBrakeReverse,true);
+  event(keyboard,'keyup',{code:'KeyS'});
   input.setEnabled(false);assert.equal(input.read().throttle,0);input.setEnabled(true);
   pads = [{connected:true,mapping:'standard',axes:[.05],buttons:[]}];
   assert.equal(input.read().steer,0);

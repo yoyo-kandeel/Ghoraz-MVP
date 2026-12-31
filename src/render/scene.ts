@@ -136,7 +136,7 @@ export function createScene(startup?: StartupProgress,mobile=false) {
   const colors = [0xd64545, 0x3f7fd6, 0xe9e9ee, 0x2f9e75, 0x8b919c];
   const traffic: { rig: ReturnType<typeof makeCar>; lamps: ReturnType<typeof createLamps>; spec: string; motion: ReturnType<typeof createMotion>; special?:ReturnType<typeof createSpecialTraffic> }[] = [];
   const playerMotion = createMotion();
-  const mobileTraffic=mobile?createMobileTraffic(scene):null;
+  const mobileTraffic=createMobileTraffic(scene);
   const mobileSpecials=new Map<string,ReturnType<typeof createSpecialTraffic>>();
   const driftFx = createDriftFx(scene);
   const cockpit = createCockpit();
@@ -175,7 +175,7 @@ export function createScene(startup?: StartupProgress,mobile=false) {
     const roll = b.angularVel * Math.min(1, b.speedKmh / 100) * 0.06;
     player.body.rotation.z += (roll - player.body.rotation.z) * 0.15;
     player.tail.emissiveIntensity = b.speedKmh < a.speedKmh - 0.4 ? 2.5 : 0.8;
-    for (const w of player.wheels) w.rotation.x = z / 0.38;
+
 
     const now = performance.now(), rawFrame=now-last, dt = Math.min(rawFrame / 1000, 0.05);
     frameMean=frameMean*.92+Math.min(rawFrame,200)*.08;
@@ -188,8 +188,8 @@ export function createScene(startup?: StartupProgress,mobile=false) {
     }
     const lightweight=mobile||qualityMode==='low'||qualityMode==='auto'&&frameMean>48;
     last = now;
-    if(mobileTraffic){
-      mobileTraffic(sim.traffic,x,z,alpha);
+    mobileTraffic(mobile?sim.traffic:lightweight?sim.traffic.filter(c=>!SPECIAL_SPECS.some(s=>s.id===c.spec.id)&&Math.hypot(c.x-x,c.z-z)>35):[],x,z,alpha);
+    if(mobile){
       const seen=new Set<string>();
       for(const c of sim.traffic){
         if(!SPECIAL_SPECS.some(s=>s.id===c.spec.id)||Math.hypot(c.x-x,c.z-z)>65)continue;
@@ -209,7 +209,8 @@ export function createScene(startup?: StartupProgress,mobile=false) {
       const dist=Math.hypot(c.x-x,c.z-z);
       const visible=dist<(mobile?155:lightweight?150:260);rig.car.visible=visible;if(!visible)return;
       const special=SPECIAL_SPECS.some(s=>s.id===c.spec.id);
-      const proxy=!special&&(mobile||lightweight&&dist>35);
+      const proxy=!special&&lightweight&&dist>35;
+      if(proxy){rig.car.visible=false;return;}
       const visualKey=c.spec.id+(proxy?':proxy':'');
       if (t.spec !== visualKey) {
         t.spec = visualKey;
@@ -240,7 +241,7 @@ export function createScene(startup?: StartupProgress,mobile=false) {
     customization(sim.tuning,sim.spec,b.speedKmh,sim.drifting,now/1000);
     playerLamps(sim.spec, x, 0, player.car.rotation.y, {
       signal: input.signal, hazard: input.hazard, flash: input.flash,
-      braking: b.brakePedal > .05 && !b.isReversing, reverse: b.isReversing,
+      braking: b.brakePedal > .05, reverse: b.reverseEngaged,
     }, player.car);
     for (const {side,light} of headlights) {
       light.position.set(side*sim.spec.wid*.34,.68,sim.spec.len*.5);
@@ -272,9 +273,10 @@ export function createScene(startup?: StartupProgress,mobile=false) {
       ? THREE.MathUtils.smoothstep(b.speedKmh,35,65)*(1-THREE.MathUtils.smoothstep(Math.abs(relative),.25,.65))*.62:0;
     const track=player.car.rotation.y-relative*blend;
     const yaw=track;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9-(portrait&&view!==3?1.1:0);
-    camera.position.set(camX+cx*cos+back*sin+(Math.random()-.5)*shake,cy+extra*.4+(portrait&&view!==3?1.0:0)+(Math.random()-.5)*shake,-cx*sin+back*cos);
-    camera.lookAt(camX+sin*lz,1,cos*lz);
+    const reversing=b.reverseEngaged&&view!==3&&!rearLook&&garageAngle===null;
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9-(portrait&&view!==3?1.1:0)-(reversing?2.6:0);
+    camera.position.set(camX+cx*cos+back*sin+(Math.random()-.5)*shake,cy+extra*.4+(reversing?2.1:0)+(portrait&&view!==3?1.0:0)+(Math.random()-.5)*shake,-cx*sin+back*cos);
+    camera.lookAt(camX+sin*(reversing?-2:lz),1,cos*(reversing?-2:lz));
     const inside = view === 3 && garageAngle===null;
     const cabin = cockpit(inside, sim.spec, player.car, lerp(a.wheelAngle, b.wheelAngle));
     const near = inside ? 0.03 : 0.1;
@@ -294,7 +296,7 @@ export function createScene(startup?: StartupProgress,mobile=false) {
     document.body.classList.toggle('cabin-instruments',Boolean(inside&&cabin&&drive&&!rearLook));
     world(z, dt);
     desert.update(z);
-    cabinDisplays.update(Boolean(inside&&cabin&&drive&&!rearLook),player.car,sim.spec,camera,{speed:b.speedKmh,drive:drive??{gear:1,rpm:850,load:0,boost:0,shifted:false,lifted:false},signal:input.signal,hazard:input.hazard,brake:b.brakePedal>.05&&!b.isReversing,drifting:sim.drifting,night:sky.night,limit:sim.physics.maxSpeedKmh},now);
+    cabinDisplays.update(Boolean(inside&&cabin&&drive&&!rearLook),player.car,sim.spec,camera,{speed:b.speedKmh,drive:drive??{gear:1,rpm:850,load:0,boost:0,shifted:false,lifted:false},signal:input.signal,hazard:input.hazard,brake:b.brakePedal>.05,drifting:sim.drifting,night:sky.night,limit:sim.physics.maxSpeedKmh},now);
     draw(z, inside ? 0 : b.speedKmh);
     if(now-lastStats>1000){lastStats=now;renderer.domElement.dataset.profile=mobile?'mobile':'desktop';
       renderer.domElement.dataset.drawCalls=String(renderer.info.render.calls);renderer.domElement.dataset.triangles=String(renderer.info.render.triangles);

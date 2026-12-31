@@ -12,6 +12,7 @@ import { createSoundEngine } from './game/soundEngine';
 import { createScene } from './render/scene';
 import { CARS } from './render/library';
 import { measureCars } from './render/models';
+import {loadTrafficLite} from './render/trafficLite';
 import { createFeedback } from './ui/feedback';
 import { StartupProgress, INITIAL_ENVIRONMENT_FILES } from './ui/loading';
 
@@ -55,7 +56,7 @@ async function start() {
     await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     const preparingCars = Promise.all(starters.map(c => prepare(c, loading)));
     const render = createScene(loading,mobile);
-    await Promise.all([preparingCars, render.ready]);
+    await Promise.all([preparingCars, render.ready, loadTrafficLite(mobile)]);
     loading.preparing();
     await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
@@ -106,14 +107,14 @@ async function start() {
     el('restart').onclick = () => location.reload();
 
     startFixedLoop(
-      dt => { if (!feedback.over&&!paused) {sim.step(keys.read(), dt);drive=drivetrain.update(sim.player.speedKmh,sim.player.throttlePedal,sim.tuning.turboLevel,sim.player.isReversing,dt);shifted ||= drive.shifted;lifted ||= drive.lifted;} },
+      dt => { if (!feedback.over&&!paused) {sim.step(keys.read(), dt);drive=drivetrain.update(sim.player.speedKmh,sim.player.throttlePedal,sim.tuning.turboLevel,sim.player.reverseEngaged,dt);shifted ||= drive.shifted;lifted ||= drive.lifted;} },
       alpha => {
         const input = keys.read();
         render(sim,paused?1:alpha,input,drive);
         const now=performance.now();if(mobile&&now<nextHud)return;nextHud=now+66;
         const live=!feedback.over&&!paused,p=sim.player;
         const audioTraffic=live?sim.traffic.map(c=>({distance:Math.hypot(c.x-p.x,c.z-p.z),pan:Math.max(-1,Math.min(1,(c.x-p.x)/12)),speed:Math.abs(c.speed)*3.6})).filter(c=>c.distance<70).sort((a,b)=>a.distance-b.distance).slice(0,3):[];
-        sound.update({carId:sim.spec.id,speedKmh:live?p.speedKmh:0,throttle:live?p.throttlePedal:0,drifting:live&&sim.drifting,horn:live&&input.horn,drive:live?{...drive,shifted,lifted}:{...drive,rpm:850,boost:0,shifted:false,lifted:false},tuning:sim.tuning,inside:render.isInside(),shoulder:live&&sim.shoulder,brake:p.brakePedal,reverse:p.isReversing,traffic:audioTraffic});
+        sound.update({carId:sim.spec.id,speedKmh:live?p.speedKmh:0,throttle:live?p.throttlePedal:0,drifting:live&&sim.drifting,horn:live&&input.horn,drive:live?{...drive,shifted,lifted}:{...drive,rpm:850,boost:0,shifted:false,lifted:false},tuning:sim.tuning,inside:render.isInside(),shoulder:live&&sim.shoulder,brake:p.brakePedal,reverse:p.reverseEngaged,traffic:audioTraffic});
         shifted=lifted=false;
         if(live&&sim.warning&&sim.warning!==warning)sound.warning();warning=sim.warning;
         const nextRoadStatus=({main:'الطريق الرئيسي',return:'الاتجاه الراجع',service:'طريق الخدمات'})[sim.road]+(sim.junction==='uturn'?' · منطقة دوران':sim.junction==='service'?' · مدخل / مخرج الخدمات':'');
@@ -121,7 +122,7 @@ async function start() {
 
         el('status').textContent = [input.hazard ? 'إشارات التحذير' : '', input.handbrake ? 'فرامل اليد' : '', input.flash?'نور عالي':'', input.horn?'كلاكس':''].join(' ');
         feedback.update(sim);
-        const state = input.handbrake ? 'HANDBRAKE' : sim.drifting ? 'DRIFT' : sim.player.isReversing ? 'R' : 'D';
+        const state = input.handbrake ? 'HANDBRAKE' : sim.drifting ? 'DRIFT' : sim.player.reverseEngaged ? 'R' : 'D';
         el('gear').textContent = ({ HANDBRAKE: 'فرامل اليد', DRIFT: 'انزلاق', R: 'R', D: 'D' })[state];
         el('gear').dataset.state = state;
         el('rpm').style.width=`${Math.min(100,drive.rpm/6900*100)}%`;

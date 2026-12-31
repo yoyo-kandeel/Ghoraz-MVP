@@ -3,8 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node scripts/build-traffic-lite.mjs",
     "dev": "vite --open",
     "check": "tsc --noEmit",
+    "prebuild": "node scripts/build-traffic-lite.mjs",
     "build": "tsc --noEmit && vite build",
     "test:physics": "node tests/run-physics.mjs",
     "test:models": "node tests/model-audit.mjs"

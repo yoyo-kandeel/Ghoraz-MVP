@@ -122,3 +122,10 @@ html,body {width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behav
 /* CSS reacts immediately to browser chrome/rotation, even if GPU is busy. */
 #game-canvas {width:100vw!important;height:100dvh!important}
 .touch-mode #touch-drive {inset:0 auto auto 0;width:100vw;height:100dvh}
+
+/* Dedicated reverse and handbrake stay stacked on narrow screens. */
+.touch-aux-pedals {display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.touch-pedals .touch-aux-pedals button {height:42px;min-height:0}
+.touch-pedals button[data-drive="KeyX"] {background:#243d64dd!important;border-color:#91b8f5!important}
+.touch-pedals button[data-drive="KeyX"].pressed {background:#91b8f5!important;color:#13243c!important}
+@media(max-width:450px){.touch-pedals .touch-aux-pedals button{height:38px}}

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export interface WheelRig { steer: THREE.Group; spin: THREE.Group; radius: number; front: boolean }
+export interface WheelRig { steer: THREE.Group; spin: THREE.Group; radius: number; front: boolean; wheelbase?:number }
 
 const IS_WHEEL = /wheel|tyre|tire/i, NOT_ROAD = /steering|arch|well|spare|house|^col_|collision/i;
 
@@ -13,7 +13,7 @@ export function rigWheels(root: THREE.Group): WheelRig[] {
     for (let p = o.parent; p && p !== root; p = p.parent) if (IS_WHEEL.test(p.name) && !NOT_ROAD.test(p.name)) return;
     found.push(o);
   });
-  return found.flatMap(node => {
+  const rigs = found.flatMap(node => {
     const box = new THREE.Box3().setFromObject(node);
     const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
     const radius = size.y / 2;
@@ -27,4 +27,8 @@ export function rigWheels(root: THREE.Group): WheelRig[] {
     spin.attach(node);
     return [{ steer, spin, radius, front: center.z > 0 }];
   });
+  const frontZ=Math.max(...rigs.map(w=>w.steer.position.z));
+  const rearZ=Math.min(...rigs.map(w=>w.steer.position.z));
+  const wheelbase=Math.max(1,frontZ-rearZ);
+  return rigs.map(w=>({...w,front:w.steer.position.z>=frontZ-.35,wheelbase}));
 }

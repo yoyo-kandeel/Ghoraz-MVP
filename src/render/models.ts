@@ -24,7 +24,7 @@ function load(url: string, startup?: StartupProgress, key?: string) {
 }
 
 /** يضبط الموديل على صندوق التصادم (طول وعرض) ويوقفه على الأرض */
-function fit(source: THREE.Group, length: number, width: number) {
+function fit(source: THREE.Group, length: number, _width: number) {
   const model = source.clone(true);
   model.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
@@ -35,9 +35,7 @@ function fit(source: THREE.Group, length: number, width: number) {
   const inner = new THREE.Group(), root = new THREE.Group();
   inner.add(model);
   inner.scale.setScalar(length / Math.max(size.x, size.z));
-  const k = length / Math.max(size.x, size.z);
-  inner.scale.x = (width + 0.2) / Math.min(size.x, size.z); // +0.2 للمرايات
-  inner.scale.y = k;
+
   const box = new THREE.Box3().setFromObject(inner);
   const c = box.getCenter(new THREE.Vector3());
   inner.position.set(-c.x, -box.min.y, -c.z);
@@ -83,8 +81,10 @@ function batchMobile(root:THREE.Group,wheels:WheelRig[]){
 /** levels: [رقم نسخة التفاصيل, المسافة اللي تبدأ عندها] */
 export function useModel(rig: ReturnType<typeof makeCar>, url: string, levels: [number, number][], length: number, width = 1.9, mobile=false) {
   rig.car.userData.wanted = url;
+  const request = (rig.car.userData.modelRequest ?? 0) + 1;
+  rig.car.userData.modelRequest = request;
   return load(url).then(scenes => {
-    if (!scenes || rig.car.userData.wanted !== url) return;
+    if (!scenes || rig.car.userData.wanted !== url || rig.car.userData.modelRequest !== request) return;
     const lod = new THREE.LOD(), wheels: WheelRig[] = [];
     for (const [level, distance] of levels) {
       const model = fit(scenes[level] ?? scenes[0], length, width);
@@ -111,10 +111,9 @@ export async function measureCars<T extends { id: string; url: string }>(cars: T
     progress(++done);
     if (!scenes?.length) continue;
     const size = new THREE.Box3().setFromObject(scenes[0]).getSize(new THREE.Vector3());
-    const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z) - 0.25; // من غير المرايات
-    if (len < 2 || len > 14 || wid > 3.2) continue;
-    // قاعدة المشروع: كل العربيات 1.9 × 4.4، والأتوبيس والنقل بمقاسهم الحقيقي
-    registerSpec(len < 6.5 && physicsFor(car.id).massKg < 5000 ? { id: car.id, len: 4.4, wid: 1.9, mass: physicsFor(car.id).massKg / 1000 } : { id: car.id, len, wid, mass: physicsFor(car.id).massKg / 1000 });
+    const len = Math.max(size.x, size.z), wid = Math.min(size.x, size.z);
+    if (len < 2 || len > 14 || wid > 3.4) continue;
+    registerSpec({ id: car.id, len, wid, mass: physicsFor(car.id).massKg / 1000 });
     usable.push(car);
   }
   return usable;

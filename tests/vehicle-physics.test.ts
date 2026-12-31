@@ -108,3 +108,29 @@ for(const [w,h] of [[320,568],[390,844],[568,320],[844,390]]){
   assert.equal(ratio,mobilePixelRatio(h,w,3),'orientation preserves pixel budget');
 }
 console.log('Mobile pixel budget tests passed');
+
+// Dedicated reverse, service brake and switching directions in both carriageways.
+for(const yaw of [0,Math.PI]){
+ const p=physicsFor('v12-grand-tourer');
+ const neutral={...coast,legacyBrakeReverse:false};
+ const back={...neutral,reverse:1};
+ let s=createInitialCarState(0,0,yaw);
+ for(let i=0;i<120;i++)s=stepArcadeCarPhysics(s,{...neutral,brake:1},dt,p,null);
+ assert.ok(!s.reverseEngaged&&s.speedKmh===0,'mobile brake cannot engage reverse');
+ for(let i=0;i<90;i++)s=stepArcadeCarPhysics(s,back,dt,p,null);
+ assert.ok(s.reverseEngaged&&s.isReversing&&s.brakePedal===0,'reverse has independent engine throttle');
+ assert.ok(s.z*Math.cos(yaw)<-1);
+ const before=s.yaw;
+ for(let i=0;i<30;i++)s=stepArcadeCarPhysics(s,{...back,steer:1},dt,p,null);
+ assert.ok(Math.atan2(Math.sin(s.yaw-before),Math.cos(s.yaw-before))<-.1,'reverse steering follows bicycle direction');
+ for(let i=0;i<120;i++)s=stepArcadeCarPhysics(s,{...neutral,brake:1},dt,p,null);
+ assert.ok(s.speedKmh<.1&&s.reverseEngaged&&!s.isReversing&&s.brakePedal>.9,'brake stops reverse without moving forward');
+ for(let i=0;i<180;i++)s=stepArcadeCarPhysics(s,{...neutral,throttle:1},dt,p,null);
+ assert.ok(!s.reverseEngaged&&!s.isReversing&&s.speedKmh>10);
+ const oldZ=s.z;
+ s=stepArcadeCarPhysics(s,back,dt,p,null);
+ assert.ok(!s.reverseEngaged&&!s.isReversing,'reverse request brakes before changing direction');
+ for(let i=0;i<360;i++)s=stepArcadeCarPhysics(s,back,dt,p,null);
+ assert.ok(s.reverseEngaged&&s.isReversing,'reverses after stopping');
+}
+console.log('Dedicated reverse, brake-only touch, signed steering and safe direction switching passed');

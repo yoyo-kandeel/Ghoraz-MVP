@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import {simpleBody,simpleCabin,simpleRoof} from './carModel';
 import type { TrafficCar } from '../game/traffic';
 import {projectX,tangent} from '../game/roadNetwork';
+import {trafficGeometry} from './trafficLite';
 
 /** One batch per surface for the entire mobile traffic fleet. Physics is unchanged.
  * Separate car/bus/truck silhouettes, head/tail lamps, wheels and instant turn signals. */
@@ -17,6 +18,8 @@ export function createMobileTraffic(scene:THREE.Scene) {
   const matte=(color:number)=>new THREE.MeshStandardMaterial({color,roughness:.67,metalness:.08});
   const body=make(box,matte(0xffffff),MAX*3), glass=make(box,matte(0x293d4a),MAX*2),carBody=make(simpleBody,matte(0xffffff),MAX),carGlass=make(simpleCabin,matte(0x293d4a),MAX),carRoof=make(simpleRoof,matte(0xffffff),MAX),wheels=make(tire,matte(0x17191c),MAX*4),
     lights=make(smallBox,new THREE.MeshBasicMaterial({color:0xffffff}),MAX*4),trim=make(smallBox,matte(0x30343a),MAX*2);
+  const realModels=new Map<string,{mesh:THREE.InstancedMesh;len:number;height:number}>();
+  const actualMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.62,metalness:.1,side:THREE.DoubleSide});
   const colors=[0x9c3333,0x335fa0,0xdeddd8,0x396c57,0x8594a4,0xc8a465];
   const dummy=new THREE.Object3D(),color=new THREE.Color();
   function add(mesh:THREE.InstancedMesh,x:number,y:number,z:number,yaw:number,ox:number,oz:number,w:number,h:number,l:number,c?:number){
@@ -25,6 +28,7 @@ export function createMobileTraffic(scene:THREE.Scene) {
   }
   return (cars:TrafficCar[],px:number,pz:number,alpha:number)=>{
     for(const m of [body,glass,carBody,carGlass,carRoof,wheels,lights,trim])m.count=0;
+    for(const {mesh} of realModels.values())mesh.count=0;
     let n=0;
     for(const c of cars){
       if(n>=MAX)break;
@@ -34,6 +38,22 @@ export function createMobileTraffic(scene:THREE.Scene) {
       const x=projectX(p,z,pz),yaw=c.pyaw+Math.atan2(Math.sin(c.yaw-c.pyaw),Math.cos(c.yaw-c.pyaw))*alpha+tangent(z);
       const {len:L,wid:W,mass}=c.spec,big=mass>5,van=!big&&(c.spec.id.includes('van')||c.spec.id.includes('pickup')),bus=c.spec.id.includes('bus');
       const h=big?(bus?2.9:2.5):van?1.55:.85,top=big?(bus?.75:1.05):van?.55:.49,cc=colors[(parseInt(c.id.slice(1),10)||n)%colors.length];
+      let actual=realModels.get(c.spec.id);
+      if(!actual){const derived=trafficGeometry(c.spec.id);if(derived){
+        actual={mesh:make(derived.geometry,actualMaterial,MAX),len:derived.asset.len,height:derived.asset.height};
+        realModels.set(c.spec.id,actual);
+      }}
+      if(actual){
+        const k=L/actual.len;
+        add(actual.mesh,x,0,rel,yaw,0,0,k,k,k);
+        // Retain the mesh's own lamp shapes; small overlays only for active signals/braking.
+        for(const side of [-1,1]){
+          const blink=Math.floor(performance.now()/350)%2===0&&(c.signal===side||c.crashed);
+          if(blink||c.braking)add(lights,x,actual.height*k*.39,rel,yaw,side*W*.34,-L*.49,W*.11,.07,.035,blink?0xffb000:0xff4433);
+          if(blink)add(lights,x,actual.height*k*.39,rel,yaw,side*W*.34,L*.49,W*.10,.07,.035,0xffb000);
+        }
+        n++;continue;
+      }
       if(!big&&!van){
         add(carBody,x,0,rel,yaw,0,0,W/1.86,1,L/4.4,cc);
         add(carGlass,x,0,rel,yaw,0,0,W/1.86,1,L/4.4);
@@ -58,6 +78,7 @@ export function createMobileTraffic(scene:THREE.Scene) {
       }
       n++;
     }
+    for(const {mesh} of realModels.values()){mesh.instanceMatrix.needsUpdate=true;mesh.visible=mesh.count>0;}
     for(const m of [body,glass,carBody,carGlass,carRoof,wheels,lights,trim]){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;}
   };
 }

@@ -22,9 +22,10 @@
 
 - شبكة طرق مشتركة بين الرسم والفيزياء: طريق راجع، خدمات، منحنيات وفتحات دوران.
 - جراج بتعديلات أداء وشكل محفوظة لكل سيارة، صوت متعدد الطبقات وأحداث مرور متنوعة.
-- [تقرير تغطية المواصفات التسعة](https://github.com/yoyo-kandeel/Ghoraz-MVP/blob/ab351777f64fcf9c546ab7c1b5890371f9e51825/docs/realistic/implementation-status.md).
+- [تقرير تغطية المواصفات التسعة](https://github.com/yoyo-kandeel/Ghoraz-MVP/blob/2597a8928121557bb7fee96a5757ba3a3e264424/docs/realistic/implementation-status.md).
 
 - مرايات حية ولوحة عدادات داخلية، صوت محرك مولّد متعدد العينات، مكافآت دريفت وإعداد اهتزاز الكاميرا.
-- [مراجعة 350 نقطة](https://github.com/yoyo-kandeel/Ghoraz-MVP/blob/ab351777f64fcf9c546ab7c1b5890371f9e51825/docs/realistic/350-point-coverage.md).
+- [مراجعة 350 نقطة](https://github.com/yoyo-kandeel/Ghoraz-MVP/blob/2597a8928121557bb7fee96a5757ba3a3e264424/docs/realistic/350-point-coverage.md).
 
-الإصدار المطلوب نشره: [`ab35177`](https://github.com/yoyo-kandeel/Ghoraz-MVP/commit/ab351777f64fcf9c546ab7c1b5890371f9e51825).
+- إصلاح ثبات الأسفلت وإلغاء قيد دوران السيارة وتحسين استجابة التوجيه؛ واجهة هاتف طولية وعرضية، أسهم أو دركسيون باللمس، ودعم اللمس المتعدد والإشارات والكلاكس.
+\nالإصدار المطلوب نشره: [`2597a89`](https://github.com/yoyo-kandeel/Ghoraz-MVP/commit/2597a8928121557bb7fee96a5757ba3a3e264424).

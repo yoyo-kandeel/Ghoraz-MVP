@@ -51,14 +51,14 @@ export function createEffects(
   // Mobile renders directly: no off-screen bloom/blur/color buffers or extra full-screen passes.
   if(mobile){
     dust.visible=false;
-    let mode:'auto'|'high'|'low'='auto', budget=600000, last=performance.now(), mean=16.7, frames=0,lastAdjust=last;
+    let mode:'auto'|'high'|'low'='auto', budget=450000, last=performance.now(), mean=16.7, frames=0,lastAdjust=last;
     const resize=()=>{const {width,height}=gameViewport();renderer.setPixelRatio(mobilePixelRatio(width,height,devicePixelRatio,budget));renderer.setSize(width,height,false);};
     watchViewport(resize);resize();
     const draw=()=>{const now=performance.now();mean=mean*.93+Math.min(150,now-last)*.07;last=now;
-      if(mode==='auto'&&++frames%12===0&&now-lastAdjust>1500){lastAdjust=now;const next=mean>38?Math.max(260000,budget*.80):mean<22?Math.min(750000,budget*1.12):budget;if(next!==budget){budget=next;resize();}}
+      if(mode==='auto'&&++frames%6===0&&now-lastAdjust>1000){lastAdjust=now;const next=mean>38?Math.max(230000,budget*.72):mean<22?Math.min(750000,budget*1.12):budget;if(next!==budget){budget=next;resize();}}
       renderer.render(scene,camera);
     };
-    return Object.assign(draw,{setQuality:(q:'auto'|'high'|'low')=>{mode=q;budget=q==='high'?900000:q==='low'?300000:600000;renderer.shadowMap.enabled=false;resize();}});
+    return Object.assign(draw,{setQuality:(q:'auto'|'high'|'low')=>{mode=q;budget=q==='high'?900000:q==='low'?260000:450000;renderer.shadowMap.enabled=false;resize();}});
   }
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));

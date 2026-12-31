@@ -51,7 +51,7 @@ function canvasTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D)
 }
 
 export function createScene(startup?: StartupProgress,mobile=false) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ antialias: !mobile, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = !mobile;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -152,8 +152,16 @@ export function createScene(startup?: StartupProgress,mobile=false) {
 
   let camX = 0;
   let qualityMode:'low'|'auto'|'high'='auto';
-  let frameMean=16.7,lastStats=0;
-  const setCar = (url: string, length: number, width: number) => useModel(player, url, [[mobile?1:0, 0]], length, width,mobile);
+  let frameMean=16.7,lastStats=0, autoFrames=0, mobileLevel=1;
+  let selected:{url:string;length:number;width:number}|null=null;
+  const level=()=>!mobile?0:qualityMode==='low'?2:qualityMode==='high'?0:mobileLevel;
+  const setCar = (url:string,length:number,width:number) => {
+    selected={url,length,width};return useModel(player,url,[[level(),0]],length,width,mobile);
+  };
+  const updateQuality=(q:'auto'|'high'|'low')=>{
+    const from=level();qualityMode=q;mobileLevel=1;autoFrames=0;draw.setQuality(q);cabinDisplays.setQuality(mobile?'low':q);
+    if(mobile&&selected&&from!==level())void useModel(player,selected.url,[[level(),0]],selected.length,selected.width,true);
+  };
 
   function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean; rearLook?: boolean }, drive?:DrivetrainFrame) {
     if(mobile){const current=gameViewport();if(current.width!==viewport.width||current.height!==viewport.height)resize();}
@@ -171,6 +179,13 @@ export function createScene(startup?: StartupProgress,mobile=false) {
 
     const now = performance.now(), rawFrame=now-last, dt = Math.min(rawFrame / 1000, 0.05);
     frameMean=frameMean*.92+Math.min(rawFrame,200)*.08;
+    if(mobile&&qualityMode==='auto'&&mobileLevel===1&&selected){
+      autoFrames=rawFrame>70?autoFrames+1:Math.max(0,autoFrames-1);
+      if(autoFrames>=8&&frameMean>65){
+        mobileLevel=2;
+        void useModel(player,selected.url,[[2,0]],selected.length,selected.width,true);
+      }
+    }
     const lightweight=mobile||qualityMode==='low'||qualityMode==='auto'&&frameMean>48;
     last = now;
     if(mobileTraffic){
@@ -287,5 +302,5 @@ export function createScene(startup?: StartupProgress,mobile=false) {
     }
   }
 
-  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;},setShake:(q:'normal'|'reduced'|'off')=>{shakeScale=q==='off'?0:q==='reduced'?.35:1;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:(q:'auto'|'high'|'low')=>{qualityMode=q;draw.setQuality(q);cabinDisplays.setQuality(mobile?'low':q);}, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
+  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;},setShake:(q:'normal'|'reduced'|'off')=>{shakeScale=q==='off'?0:q==='reduced'?.35:1;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:updateQuality, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
 }

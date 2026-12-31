@@ -33,7 +33,9 @@ export class Simulation {
     this.previous = this.player;
     const previous = this.player;
     const base = Math.cos(previous.yaw)>=0?0:Math.PI;
-    const free = junctionAt(previous.z)!==null || Math.abs(Math.sin(previous.yaw))>.30;
+    // At manoeuvring speeds or substantial steering angles the player drives freely.
+    // Reintroduce the gentle straightening aid only when already near a highway heading.
+    const free = previous.speedKmh<40 || junctionAt(previous.z)!==null || Math.abs(Math.sin(previous.yaw))>.38 || Math.abs(input.steer)>.01;
     const p = this.physics;
     const limit = this.junction ? p.maxSpeedKmh : this.road==='service'?Math.min(p.maxSpeedKmh,65):p.maxSpeedKmh;
     let next = stepArcadeCarPhysics(previous, input, dt, {...p,maxSpeedKmh:limit}, free?null:base);
@@ -83,8 +85,9 @@ export class Simulation {
         samples.push({ id: car.id, lateralGapMeters: car.minGap, isPassComplete: true, collided: false });
       }
     }
-    if(junctionAt(previous.z)&&!junctionAt(next.z)&&!driveBands(next.z).some(b=>next.x>=b.min+this.spec.wid/2&&next.x<=b.max-this.spec.wid/2)){next={...next,z:previous.z,vz:0,speedKmh:Math.abs(next.vx)*3.6};}
-    const bound=constrainRoad(next.x,previous.x,next.z,this.spec.wid/2,previous.z);
+    const half=halfExtents({x:next.x,z:next.z,yaw:next.yaw,spec:this.spec}).x;
+    if(junctionAt(previous.z)&&!junctionAt(next.z)&&!driveBands(next.z).some(b=>next.x>=b.min+half&&next.x<=b.max-half)){next={...next,z:previous.z,vz:0,speedKmh:Math.abs(next.vx)*3.6};}
+    const bound=constrainRoad(next.x,previous.x,next.z,half,previous.z);
     if(bound!==next.x)next={...next,x:bound,vx:0,speedKmh:Math.abs(next.vz)*3.6};
     this.tracker.evaluateTrafficSamples(samples, next.speedKmh);
     // دريفت حقيقي: هاندبريك على سرعة، أو زاوية انزلاق واضحة (اللف العادي مش دريفت)

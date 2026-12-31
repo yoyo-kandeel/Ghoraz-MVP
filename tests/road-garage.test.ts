@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { NearMissTracker } from '../src/game/nearMissTracker';
-import { centerline, tangent, projectX, junctionAt, constrainRoad, laneCenter, ROADS, routeAt } from '../src/game/roadNetwork';
+import { centerline, tangent, projectX, junctionAt, constrainRoad, laneCenter, ROADS, routeAt, roadRenderAnchor, roadTextureEpoch, roadTextureUv, ROAD_TILE_METERS, ROAD_UV_SPAN } from '../src/game/roadNetwork';
 import { createTraffic, spawnCar, stepTraffic, reseedTraffic, SPECIAL_SPECS } from '../src/game/traffic';
 import { Simulation } from '../src/game/simulation';
 import { createInitialCarState,stepArcadeCarPhysics } from '../src/game/arcadeCarController';
@@ -75,3 +75,34 @@ for(let i=0;i<180;i++)driftTracker.updateDrift(dt,75,.4,true);
 assert.equal(driftTracker.getSnapshot().driftCoins,earned,'collision frames do not award drift');
 driftTracker.resetRun();assert.equal(driftTracker.getSnapshot().driftCoins,0);
 console.log('Sustained drift reward tests passed');
+
+// Regression: floating road origin and texture rebasing preserve each world point.
+for(const worldZ of [-1210,-600,-.1,0,599.9,600,1200,100000]){
+  const point=3.8;
+  for(const origin of [worldZ-25,worldZ-.1,worldZ+.1,worldZ+30]){
+    const anchor=roadRenderAnchor(origin),epoch=roadTextureEpoch(anchor);
+    const u=roadTextureUv(point,worldZ,epoch);
+    const absolute=u[1]*ROAD_UV_SPAN+epoch;
+    assert.ok(Math.abs(absolute-worldZ)<1e-8,'world UV does not move with camera');
+    const tile=u[1]*ROAD_UV_SPAN/ROAD_TILE_METERS;
+    const wrap=(v:number)=>Math.atan2(Math.sin(v*2*Math.PI),Math.cos(v*2*Math.PI));
+    assert.ok(Math.abs(wrap(tile-worldZ/ROAD_TILE_METERS))<1e-7,'texture phase identical across rebase');
+    const translated=projectX(point,worldZ,anchor)+centerline(anchor)-centerline(origin);
+    assert.ok(Math.abs(translated-projectX(point,worldZ,origin))<1e-8);
+  }
+}
+for(const steer of [-1,1]){
+  const turn=new Simulation();turn.traffic=[];
+  turn.player=createInitialCarState(1.8,100,0);turn.previous=turn.player;
+  let total=0,seconds=0;
+  for(let i=0;i<1200;i++){
+    const old=turn.player.yaw;
+    turn.step({...coast,throttle:1,steer},dt);
+    total+=Math.atan2(Math.sin(turn.player.yaw-old),Math.cos(turn.player.yaw-old));
+    seconds+=dt;
+    assert.ok(turn.player.x>=-8&&turn.player.x<=8,'closed rail cannot be crossed');
+    if(Math.abs(total)>=Math.PI*2)break;
+  }
+  console.log('Full main-road turn',steer,Math.abs(total).toFixed(2),'radians',seconds.toFixed(2),'s');
+  assert.ok(Math.abs(total)>=Math.PI*2&&seconds<10,'full 360 turn outside connector in both directions within ten seconds');
+}

@@ -3,6 +3,7 @@ import { Simulation } from './game/simulation';
 import { createTraffic,reseedTraffic } from './game/traffic';
 import { Drivetrain } from './game/drivetrain';
 import { createGarage,readTuning,writeTuning } from './ui/garage';
+import { createMobileSettings } from './ui/mobile';
 import { createKeyboard } from './input/keyboard';
 import { createSoundEngine } from './game/soundEngine';
 import { createScene } from './render/scene';
@@ -51,6 +52,7 @@ async function start() {
     const sim = new Simulation();
     sim.traffic = createTraffic(); // المرور بيختار من اللي اتحمّل بس
     const keys = createKeyboard(), sound = createSoundEngine(), feedback = createFeedback(sound), drivetrain=new Drivetrain();
+    createMobileSettings(keys.clear);
     let paused=false;let drive=drivetrain.update(0,0,0,false,1/60);let warning='',roadStatus='';let shifted=false,lifted=false;
 
     for (const c of CARS) picker.add(new Option(c.name, c.id));

@@ -1,4 +1,5 @@
 import './lamps.test';
+import './road-render.test';
 import './road-garage.test';
 import { testDriveInputs } from './input.test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,7 @@ for (const kph of [100, 200]) {
     time += dt; x = s.x;
   }
   console.log(kph, 'km/h lane:',time.toFixed(2),'s, peak lateral accel:',peak.toFixed(2),'m/s²');
-  assert.ok(time > 1.1 && time < 4 && x >= 3.6 && peak < 5);
+  assert.ok(time > .9 && time < 1.35 && x >= 3.6 && peak < 6.5, 'improved lane-change time with bounded arcade grip');
 }
 const p = physicsFor('flagship-luxury-saloon');
 let s = {...createInitialCarState(), vz:100/3.6, speedKmh:100};
@@ -64,11 +65,11 @@ assert.ok(wrong.speed<0 && wrong.speed>-18);
 console.log('Vehicle physics tests passed');
 
 // Steering latency regression: rapid response, reversal and settling at rest,
-// without increasing the high-speed curvature/traction limits.
+// with the new bounded, class-dependent arcade grip.
 for (const kph of [0, 25, 100, 200]) {
   const p = physicsFor('flagship-luxury-saloon');
   let s = {...createInitialCarState(), vz:kph/3.6, speedKmh:kph};
-  const limit = Math.min(.50, Math.atan(p.wheelbase * p.lateralAccel / Math.max(5, (kph/3.6)**2)));
+  const limit = Math.min(.90, Math.atan(p.wheelbase * p.lateralAccel * 1.52 / Math.max(5, (kph/3.6)**2)));
   s = stepArcadeCarPhysics(s, {...coast, steer:1}, dt, p);
   assert.ok(s.wheelAngle > limit * .30, 'first step steering response');
   for(let i=0;i<5;i++) s = stepArcadeCarPhysics(s, {...coast, steer:1},dt,p);

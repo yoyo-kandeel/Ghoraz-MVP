@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>غرزة</title>
 
 <style>
@@ -31,16 +31,6 @@ small { position:fixed; bottom:4px; left:16px; color:var(--muted); }
 #buttons { position:fixed; top:16px; right:240px; display:flex; gap:8px; }
 #buttons button { padding:7px 12px; border-radius:8px; border:1px solid #1A2234; background:var(--card); color:var(--text); cursor:pointer; font:inherit; }
 #status { position:fixed; top:56px; width:100%; text-align:center; color:var(--gold); font-weight:900; pointer-events:none; }
-#touch-drive {display:none;position:fixed;inset:auto 10px 8px;z-index:3;direction:ltr;justify-content:space-between;pointer-events:none;}
-#touch-drive > div {display:flex;gap:8px;}
-#touch-drive button {min-width:52px;height:54px;padding:0 8px;border:1px solid #ffffff35;border-radius:12px;background:#10171dcc;color:white;font:700 18px system-ui;touch-action:none;user-select:none;pointer-events:auto;}
-#touch-drive button.pressed {background:#ef6c3d;color:#090b10;}
-@media (any-pointer:coarse) {
-  #touch-drive {display:flex;}
-  #speedo {bottom:80px!important;}
-  #help {bottom:80px!important;}
-  body > small {bottom:65px;}
-}
 body.cabin-instruments #speedo {opacity:0;}
 /* Realistic edition: unobtrusive instrument panel, same HUD values and controls. */
 :root { --card:rgba(16,23,29,.82); --boost:#FF4D00; --gold:#FFB800; }
@@ -70,6 +60,7 @@ body.cabin-instruments #speedo {opacity:0;}
 </style>
 <link rel="stylesheet" href="/src/ui/loading.css">
 <link rel="stylesheet" href="/src/ui/garage.css">
+<link rel="stylesheet" href="/src/ui/mobile.css">
 </head>
 <body>
 <section id="startup" aria-label="تحميل اللعبة">
@@ -91,13 +82,31 @@ body.cabin-instruments #speedo {opacity:0;}
 <noscript>يرجى تفعيل JavaScript لتشغيل اللعبة.</noscript>
 <div class="card" id="score">النقاط<br><bdi class="num" id="coins">0</bdi><bdi class="num" id="combo"></bdi><div class="track"><div id="bar"></div></div><small id="combo-clock" style="position:static"></small><small style="position:static">غرز <bdi class="num" id="near">0</bdi> · سرعة <bdi class="num" id="fast">0</bdi> · دريفت <bdi class="num" id="drift-coins">0</bdi></small></div>
 <div id="signals" dir="ltr"><span id="sig-left">◀</span><span id="sig-right">▶</span></div>
-<div id="buttons"><button id="mute">🔊</button><button id="restart" aria-label="إعادة الجولة">↻</button><button id="camera-btn" aria-label="تبديل الكاميرا">كاميرا</button><button id="time-btn" aria-label="تبديل الوقت">الوقت</button><button id="open-garage">الجراج</button></div>
+<div id="buttons"><button id="mute">🔊</button><button id="restart" aria-label="إعادة الجولة">↻</button><button id="camera-btn" aria-label="تبديل الكاميرا">كاميرا</button><button id="time-btn" aria-label="تبديل الوقت">الوقت</button><button id="open-garage">الجراج</button><button id="mobile-fullscreen" hidden aria-label="ملء الشاشة">⛶</button></div>
 <div id="status"></div><div id="road-status" aria-live="polite"></div>
 <select id="car-picker" dir="rtl" aria-label="اختيار السيارة"></select>
 <div class="card" id="speedo"><bdi class="num" id="speed">0</bdi><span>كم/ساعة</span><br><bdi id="gear">D</bdi><div class="track" dir="ltr"><div id="rpm"></div></div><small id="rpm-label" style="position:static">RPM</small></div>
 <div id="touch-drive" aria-label="التحكم باللمس">
-  <div><button type="button" data-drive="KeyA" aria-label="شمال">◀</button><button type="button" data-drive="KeyD" aria-label="يمين">▶</button></div>
-  <div><button type="button" data-drive="Space" aria-label="فرامل اليد">P</button><button type="button" data-drive="KeyS" aria-label="فرامل ورجوع">▼</button><button type="button" data-drive="KeyW" aria-label="بنزين">▲</button></div>
+  <div class="touch-tools" aria-label="وظائف السيارة">
+    <button data-drive="KeyQ" aria-label="إشارة شمال" aria-pressed="false"><b>◀</b><span>إشارة</span></button>
+    <button data-drive="KeyZ" aria-label="إشارات التحذير" aria-pressed="false"><b>△</b><span>انتظار</span></button>
+    <button data-drive="KeyE" aria-label="إشارة يمين" aria-pressed="false"><b>▶</b><span>إشارة</span></button>
+    <button data-drive="KeyF" aria-label="نور عالي"><b>☀</b><span>نور</span></button>
+    <button data-drive="KeyH" aria-label="كلاكس"><b>◖))</b><span>كلاكس</span></button>
+    <button data-drive="KeyB" aria-label="نظرة للخلف"><b>↶</b><span>خلف</span></button>
+  </div>
+  <div class="touch-steering">
+    <div class="touch-arrows">
+      <button data-drive="KeyA" aria-label="شمال"><b>❮</b><span>شمال</span></button>
+      <button data-drive="KeyD" aria-label="يمين"><b>❯</b><span>يمين</span></button>
+    </div>
+    <div id="touch-wheel" aria-label="اسحب يمين أو شمال للتوجيه"><div class="wheel-rim"><i></i><i></i><i></i><strong>G</strong></div><span>اسحب للتوجيه</span></div>
+  </div>
+  <div class="touch-pedals">
+    <button data-drive="Space" aria-label="فرامل اليد"><b>P</b><span>يد</span></button>
+    <button data-drive="KeyS" aria-label="فرامل ورجوع"><b>Ⅱ</b><span>فرامل</span></button>
+    <button data-drive="KeyW" aria-label="بنزين"><b>▲</b><span>بنزين</span></button>
+  </div>
 </div>
 <details class="card" id="help"><summary>التحكم</summary><div><kbd dir="ltr">W / ↑</kbd><span>تسارع</span></div><div><kbd dir="ltr">S / ↓</kbd><span>فرامل / رجوع</span></div><div><kbd dir="ltr">A / D</kbd><span>توجيه</span></div><div><kbd dir="ltr">Space</kbd><span>فرامل اليد</span></div><div><kbd dir="ltr">Q / E</kbd><span>إشارة شمال / يمين</span></div><div><kbd dir="ltr">Z</kbd><span>إشارات التحذير</span></div><div><kbd dir="ltr">F</kbd><span>كشاف عالي</span></div><div><kbd dir="ltr">H</kbd><span>بوق السيارة</span></div><div><kbd dir="ltr">M</kbd><span>كتم الصوت</span></div><div><kbd dir="ltr">V</kbd><span>الكاميرا</span></div><div><kbd dir="ltr">B</kbd><span>نظرة للخلف</span></div><div><kbd dir="ltr">T</kbd><span>ليل / غروب / نهار</span></div><div><kbd dir="ltr">R</kbd><span>إعادة الجولة</span></div><div><kbd dir="ltr">G</kbd><span>المؤثرات</span></div></details>
 <aside id="garage-panel" hidden aria-label="جراج تعديل السيارات">
@@ -130,6 +139,10 @@ body.cabin-instruments #speedo {opacity:0;}
     <fieldset><legend>اللعب</legend><label>كثافة الأحداث <select id="chaos-setting"><option value="calm">هادئ</option><option value="normal">عادي</option><option value="chaos">متنوع</option></select></label>
     <label>اهتزاز الكاميرا <select id="shake-setting"><option value="normal">عادي</option><option value="reduced">خفيف</option><option value="off">متوقف</option></select></label>
     <label>جودة الرسم <select id="quality-setting"><option value="auto">تلقائي</option><option value="high">عالي</option><option value="low">خفيف</option></select></label></fieldset>
+    <fieldset><legend>تحكم الهاتف</legend>
+      <label>وضع التحكم <select id="touch-mode-setting"><option value="auto">تلقائي</option><option value="touch">لمس</option><option value="keyboard">كيبورد</option></select></label>
+      <label>التوجيه باللمس <select id="steering-mode-setting"><option value="arrows">أسهم</option><option value="wheel">دركسيون</option></select></label>
+    </fieldset>
     <button id="reset-tuning" class="reset-tuning">استعادة إعدادات السيارة الأصلية</button>
   </div>
 </aside>

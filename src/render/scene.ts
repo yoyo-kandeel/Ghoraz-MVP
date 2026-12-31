@@ -129,9 +129,7 @@ export function createScene(startup?: StartupProgress) {
   const driftFx = createDriftFx(scene);
   const cockpit = createCockpit();
   const cabinDisplays=createCabinDisplays(renderer,scene);
-  let last = performance.now(), view = 0, garageAngle:number|null=null, shakeScale=1,rearLook=false;
-  addEventListener('keydown',e=>{if(e.code==='KeyB'&&garageAngle===null)rearLook=true;});
-  addEventListener('keyup',e=>{if(e.code==='KeyB')rearLook=false;});addEventListener('blur',()=>{rearLook=false;});
+  let last = performance.now(), view = 0, garageAngle:number|null=null, shakeScale=1;
   addEventListener('keydown', e => { if (e.code === 'KeyV' && !e.repeat && garageAngle===null) view = (view + 1) % 4; });
   const playerLamps = createLamps(scene);
   const headlights = [-1,1].map(side => {
@@ -145,7 +143,7 @@ export function createScene(startup?: StartupProgress) {
   let frameMean=16.7;
   const setCar = (url: string, length: number, width: number) => useModel(player, url, [[0, 0]], length, width);
 
-  function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean }, drive?:DrivetrainFrame) {
+  function render(sim: Simulation, alpha: number, input: { brake: number; steer: number; signal: number; hazard: boolean; flash: boolean; rearLook?: boolean }, drive?:DrivetrainFrame) {
     const a = sim.previous, b = sim.player;
     const lerp = (p: number, q: number) => p + (q - p) * alpha;
     const lerpAngle = (p: number, q: number) => p + Math.atan2(Math.sin(q - p), Math.cos(q - p)) * alpha;
@@ -210,7 +208,7 @@ export function createScene(startup?: StartupProgress) {
       light.target.position.set(side*sim.spec.wid*.65,.1,sim.spec.len*.5+30);
       light.intensity = input.flash ? 220 : sky.night ? 95 : 0;
     }
-    asphalt.update(z, 3);
+    asphalt.update(z, 3, false);
     sky.update(x);
     for (const f of lightFixtures) { f.pool.visible = sky.night; f.bulb.emissiveIntensity = sky.night ? 4 : 0; }
     updateRoad(z);
@@ -218,16 +216,18 @@ export function createScene(startup?: StartupProgress) {
 
     // كاميرا سينمائية: V بيبدل بين المطاردة، والواطية، والجانبية
     const [cx, cy, cz, lz, base] = [[0, 2.7, -8.2, 9, 50], [1.3, 1.1, -6.2, 12, 55], [6.5, 1.8, -5, 3, 44], [0, 0, 0, 0, 66]][view];
-    const fov = base + Math.min(1, b.speedKmh / 240) * 14;
+    const rearLook=Boolean(input.rearLook)&&garageAngle===null;
+    const portrait=innerHeight>innerWidth&&document.body.classList.contains('touch-mode');
+    const fov = base+(portrait&&view!==3?12:0) + Math.min(1, b.speedKmh / 240) * 14;
     camera.fov += ((garageAngle!==null?50:fov) - camera.fov) * Math.min(1, 3 * dt);
     camera.filmOffset=garageAngle!==null&&innerWidth>720?9:0;
     camera.updateProjectionMatrix();
-    camX += (x - camX) * (1 - Math.exp(-10 * dt));
+    camX = x;
     const shake = (sim.impact * 0.3 + Math.max(0, b.speedKmh - 120) * 0.00012)*shakeScale;
     const extra = Math.max(0, sim.spec.len - 4.6); // العربية الطويلة محتاجة كاميرا أبعد وأعلى
     const yaw=player.car.rotation.y;
-    const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9;
-    camera.position.set(camX+cx*cos+back*sin+(Math.random()-.5)*shake,cy+extra*.4+(Math.random()-.5)*shake,-cx*sin+back*cos);
+    const sin=Math.sin(yaw),cos=Math.cos(yaw),back=cz-extra*.9-(portrait&&view!==3?2:0);
+    camera.position.set(camX+cx*cos+back*sin+(Math.random()-.5)*shake,cy+extra*.4+(portrait&&view!==3?.8:0)+(Math.random()-.5)*shake,-cx*sin+back*cos);
     camera.lookAt(camX+sin*lz,1,cos*lz);
     const inside = view === 3 && garageAngle===null;
     const cabin = cockpit(inside, sim.spec, player.car, lerp(a.wheelAngle, b.wheelAngle));
@@ -252,5 +252,5 @@ export function createScene(startup?: StartupProgress) {
     draw(z, inside ? 0 : b.speedKmh);
   }
 
-  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;rearLook=false;},setShake:(q:'normal'|'reduced'|'off')=>{shakeScale=q==='off'?0:q==='reduced'?.35:1;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:(q:'auto'|'high'|'low')=>{qualityMode=q;draw.setQuality(q);cabinDisplays.setQuality(q);}, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
+  return Object.assign(render, { setCar, setGarageAngle:(v:number|null)=>{garageAngle=v;},setShake:(q:'normal'|'reduced'|'off')=>{shakeScale=q==='off'?0:q==='reduced'?.35:1;},cycleView:()=>{view=(view+1)%4;},cycleTime:sky.cycle, isInside:()=>view===3&&garageAngle===null, setQuality:(q:'auto'|'high'|'low')=>{qualityMode=q;draw.setQuality(q);cabinDisplays.setQuality(q);}, ready: Promise.all([sky.ready, desert.ready, asphalt.ready]) });
 }

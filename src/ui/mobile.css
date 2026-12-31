@@ -1,0 +1,64 @@
+#touch-drive,#mobile-fullscreen {display:none}
+body.touch-mode {overscroll-behavior:none;--safe-left:max(10px,env(safe-area-inset-left));--safe-right:max(10px,env(safe-area-inset-right));--safe-top:max(10px,env(safe-area-inset-top));--safe-bottom:max(12px,env(safe-area-inset-bottom))}
+.touch-mode #touch-drive {display:block;position:fixed;inset:0;z-index:4;pointer-events:none;direction:ltr;user-select:none;-webkit-user-select:none}
+.touch-tools,.touch-steering,.touch-pedals {position:absolute;display:flex;gap:6px;align-items:end;pointer-events:none}
+.touch-mode #touch-drive button,#touch-wheel {box-sizing:border-box;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;color:#f8fafc;background:#101722c9;border:1px solid #ffffff45;border-radius:13px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-family:inherit;font-weight:700;box-shadow:0 3px 14px #0003}
+#touch-drive button b {font-size:24px;line-height:1.1}
+#touch-drive button span,#touch-wheel span {font-size:10px;white-space:nowrap}
+.touch-mode #touch-drive button.pressed,.touch-mode #touch-drive button.active {background:#ff9a42;color:#12151b;border-color:#ffd6a8}
+.touch-tools {bottom:calc(var(--safe-bottom) + 112px);left:50%;transform:translateX(-50%);gap:5px}
+.touch-tools button {width:clamp(42px,12vw,58px);height:47px}
+#touch-drive .touch-tools b {font-size:19px}
+.touch-steering {bottom:var(--safe-bottom);left:var(--safe-left)}
+.touch-arrows {display:flex;gap:7px}
+.touch-arrows button {width:clamp(55px,16vw,82px);height:76px}
+.touch-pedals {bottom:var(--safe-bottom);right:var(--safe-right)}
+.touch-pedals button {width:clamp(44px,13vw,65px);height:76px}
+.touch-pedals button[data-drive="Space"] {height:49px}
+.touch-pedals button[data-drive="KeyW"] {height:94px;background:#173c30dd!important;border-color:#6ad4a787!important}
+.touch-pedals button[data-drive="KeyW"].pressed {background:#64d5a0!important;color:#10271c!important}
+.touch-pedals button[data-drive="KeyS"] {background:#532c2cdd!important;border-color:#f59c9680!important}
+.touch-pedals button[data-drive="KeyS"].pressed {background:#ff9b95!important;color:#331212!important}
+#touch-wheel {display:none!important;width:130px;height:100px}
+.wheel-mode #touch-wheel {display:flex!important}
+.wheel-mode .touch-arrows {display:none}
+.wheel-rim {width:67px;height:67px;position:relative;border:7px solid #c3ccd6;border-radius:50%;box-sizing:border-box;display:grid;place-items:center;transform:rotate(var(--wheel-angle,0deg))}
+.wheel-rim i {position:absolute;width:25px;height:5px;background:#c3ccd6;left:calc(50% - 25px);top:calc(50% - 2px);transform-origin:right}
+.wheel-rim i:nth-child(2){transform:rotate(120deg)}.wheel-rim i:nth-child(3){transform:rotate(240deg)}
+.wheel-rim strong{z-index:1;background:#283341;border-radius:50%;padding:5px;font-size:13px}
+.touch-mode #car-picker,.touch-mode #help,.touch-mode #signals {display:none}
+.touch-mode #buttons {top:var(--safe-top);right:var(--safe-right);gap:4px;flex-wrap:wrap;max-width:calc(100% - 116px);justify-content:flex-start}
+.touch-mode #buttons button {font-size:11px;padding:0 8px;min-height:36px}
+.touch-mode #mobile-fullscreen:not([hidden]) {display:block}
+.touch-mode #score {top:var(--safe-top);left:var(--safe-left);min-width:0;width:92px;padding:7px 8px;font-size:11px}
+.touch-mode #score .num#coins{font-size:25px}
+.touch-mode #score small {font-size:9px}
+.touch-mode #lives {top:calc(var(--safe-top) + 80px)!important;right:var(--safe-right)!important;font-size:16px!important}
+.touch-mode #road-status {top:calc(var(--safe-top) + 115px);width:90%;font-size:11px}
+.touch-mode #status {top:calc(var(--safe-top) + 135px);font-size:11px}
+.touch-mode #speedo {bottom:calc(var(--safe-bottom) + 169px);right:auto;left:50%;transform:translateX(-50%);min-width:99px;padding:6px 10px;font-size:10px;opacity:1}
+.touch-mode #speed {font-size:38px}
+.touch-mode #gear {margin-top:2px;padding:0 9px}
+.touch-mode #speedo .track {margin-top:4px;height:4px}
+.touch-mode #rpm-label {font-size:9px}
+.touch-mode > small {bottom:2px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:8px}
+.touch-mode #drive-warning {top:calc(var(--safe-top) + 154px)!important;font-size:15px!important}
+.touch-mode #drive-popup {top:calc(var(--safe-top) + 178px)!important;font-size:22px!important}
+@media (orientation:landscape) and (max-height:550px) {
+ .touch-mode #speedo {bottom:var(--safe-bottom);min-width:90px}
+ .touch-tools {bottom:calc(var(--safe-bottom) + 112px)}
+ .touch-mode #road-status {top:calc(var(--safe-top) + 43px)}
+ .touch-mode #status {top:calc(var(--safe-top) + 60px)}
+ .touch-mode #lives {top:calc(var(--safe-top) + 42px)!important}
+ .touch-mode #drive-warning {top:calc(var(--safe-top) + 79px)!important}
+ .touch-mode #drive-popup {top:calc(var(--safe-top) + 100px)!important}
+ .touch-mode #garage-panel {top:var(--safe-top);bottom:var(--safe-bottom);right:var(--safe-right);max-height:none;width:min(400px,48vw);left:auto}
+}
+@media (max-width:350px) and (orientation:portrait) {
+ .touch-mode #buttons {max-width:calc(100% - 107px)}
+ .touch-mode #buttons button {padding:0 5px;font-size:10px}
+ .touch-mode #score {width:81px}
+ .touch-pedals,.touch-arrows {gap:4px}
+ .touch-pedals button {width:40px}
+ .touch-arrows button {width:50px}
+}

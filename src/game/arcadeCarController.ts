@@ -51,10 +51,11 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
 
   const drift = input.handbrake && speed > 8;
   if (input.handbrake) longitudinal -= Math.sign(v) * 3.4;
-  const allowance = physics.lateralAccel * (drift ? .80 : 1) *
+  // Arcade tyre limits: quicker lateral response but still class-dependent.
+  const allowance = physics.lateralAccel * (drift ? .92 : 1.52) *
     Math.sqrt(Math.max(.22, 1 - (Math.abs(longitudinal) / (physics.brakeForce + 1.5)) ** 2));
   // Curvature limit prevents abrupt lateral movement at highway speed.
-  const maxAngle = Math.min(.50, Math.atan(physics.wheelbase * allowance / Math.max(5, speed * speed)));
+  const maxAngle = Math.min(.90, Math.atan(physics.wheelbase * allowance / Math.max(5, speed * speed)));
   // Only the straight-highway heading assist acts on release, never against active input.
   const correction = Math.abs(steer) < .01 && !drift && highwayHeading !== null
     ? (speed > .5 ? clamp(-angle(state.yaw - highwayHeading!) * 4.5, -1, 1) * (v < 0 ? -1 : 1) : 0)
@@ -63,19 +64,26 @@ export function stepArcadeCarPhysics(state: ArcadeCarState, input: CarInputState
   // Fast, frame-rate-independent steering. Rate scales with the permitted angle,
   // so a small high-speed steering range is not subjected to unnecessary lag.
   const previousAngle = clamp(state.wheelAngle, -maxAngle, maxAngle);
-  const response = Math.abs(steer) < .01 ? 30 : 24;
+  const response = Math.abs(steer) < .01 ? 46 : 44;
   const actualAngle = previousAngle + (target - previousAngle) * (1 - Math.exp(-h * response));
+  // At full lock from low speed, avoid accelerating out of the tight-turn regime.
+  // The limiter does not brake or limit a fast lane change.
+  if(Math.abs(steer)>.85 && speed<9 && longitudinal>0){
+    const turnSpeed=3.7;
+    longitudinal=speed>turnSpeed? -Math.min(2.2,(speed-turnSpeed)*1.2)
+      : longitudinal*clamp((turnSpeed-speed)/1.1,0,1);
+  }
   const net = longitudinal - Math.sign(v) * drag;
   v += net * h;
   if (oldV > 0 && v < 0 || oldV < 0 && v > 0) v = 0;
   if (longitudinal === 0 && Math.abs(v) < .06) v = 0;
   v = clamp(v, -physics.reverseMaxSpeedKmh / 3.6, top);
-  // Highway view: cap heading, not instantaneous position or velocity.
+  // The heading assist only helps on release. No hard yaw clamp: a held steering input can rotate through 360 degrees.
   const targetRate = v / physics.wheelbase * Math.tan(actualAngle);
-  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 18));
+  const yawRate = state.angularVel + (targetRate - state.angularVel) * (1 - Math.exp(-h * 36));
   const maxRate = allowance / Math.max(2, Math.abs(v));
   const proposed = angle(state.yaw + clamp(yawRate, -maxRate, maxRate) * h);
-  const yaw = highwayHeading === null ? proposed : angle(highwayHeading + clamp(angle(proposed - highwayHeading), -.30, .30));
+  const yaw = proposed;
   const delta = angle(yaw - state.yaw);
   const angularVel = delta / h;
   const forward = v * Math.cos(delta) + lateral * Math.sin(delta);

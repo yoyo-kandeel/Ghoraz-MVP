@@ -14,7 +14,7 @@ export function createFeedback(sound: ReturnType<typeof createSoundEngine>) {
   const popup = el('top:22%;width:100%;text-align:center;font-size:34px;font-weight:800;color:#FFB800;opacity:0;transition:opacity .25s');
   const warn = el('top:13%;width:100%;text-align:center;font-size:24px;font-weight:800;color:#FF4D00');
   const hearts = el('top:66px;right:16px;font-size:24px');
-  hearts.id = 'lives';
+  hearts.id = 'lives'; popup.id='drive-popup'; warn.id='drive-warning';
   let lives = 3, over = false, lastEvent: unknown = null, lastImpact = 0, safeUntil = 0, hideAt = 0;
   addEventListener('keydown', e => { if (e.code === 'Enter' && over) location.reload(); });
 

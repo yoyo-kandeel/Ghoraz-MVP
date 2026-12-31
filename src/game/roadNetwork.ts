@@ -2,6 +2,12 @@
  * generated highway. Rendering uses exactly this centerline; no Three.js dependency. */
 export type RoadId = 'main' | 'return' | 'service';
 export const ROAD_HALF = 7.2;
+// Texture repeats every 3 m. Rebase at an exact multiple of the texture tile period;
+// both forward and reverse travel keep the same point of the asphalt under a world coordinate.
+export const ROAD_TILE_METERS=3, ROAD_UV_SPAN=600, ROAD_RENDER_CHUNK=24;
+export const roadRenderAnchor=(z:number)=>Math.floor(z/ROAD_RENDER_CHUNK)*ROAD_RENDER_CHUNK;
+export const roadTextureEpoch=(z:number)=>Math.floor(z/ROAD_UV_SPAN)*ROAD_UV_SPAN;
+export const roadTextureUv=(x:number,z:number,epoch:number)=>[x/16,(z-epoch)/ROAD_UV_SPAN] as const;
 export const ROADS = {
   main: { center: 0, lanes: 4, direction: 1, half: ROAD_HALF, limit: 285 },
   return: { center: 24, lanes: 4, direction: -1, half: ROAD_HALF, limit: 285 },
@@ -26,7 +32,12 @@ export function driveBands(z: number): Band[] {
 }
 /** Prevent driving through median barriers anywhere except signed connector openings. */
 export function constrainRoad(x: number, previousX: number, z: number, halfWidth: number, previousZ = z): number {
-  const bands = driveBands(z).map(b=>({min:b.min+halfWidth,max:b.max-halfWidth}));
+  const bands = driveBands(z).map(b=>{
+    // Very long vehicles can be wider sideways than a service strip; keep the
+    // center within the strip rather than creating an inverted interval.
+    const margin=Math.min(halfWidth,(b.max-b.min)/2-.05);
+    return {min:b.min+margin,max:b.max-margin};
+  });
   const continuous = bands.find(b=>previousX>=b.min && previousX<=b.max);
   if (continuous) return Math.max(continuous.min, Math.min(continuous.max,x));
   const previous = driveBands(previousZ).find(b=>previousX>=b.min&&previousX<=b.max);

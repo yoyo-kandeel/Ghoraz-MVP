@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { roadTextureEpoch } from '../game/roadNetwork';
 import { fetchImage, type StartupProgress } from '../ui/loading';
 
 export function random(seed: number) {
@@ -54,7 +55,7 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
   material.onBeforeCompile=s=>{
     s.uniforms.terrainTravel=travel;
     s.vertexShader=s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 groundPosition;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ngroundPosition=(modelMatrix*vec4(position,1.0)).xyz;');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n'+(sand?'groundPosition=(modelMatrix*vec4(position,1.0)).xyz;':'groundPosition=vec3(uv.x*16.,0.,uv.y*600.);'));
     s.fragmentShader=s.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 groundPosition; uniform float terrainTravel;
       float hsh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -69,7 +70,7 @@ export function surface(name: 'asphalt_02' | 'aerial_sand', repeat: [number, num
   };
   material.customProgramCacheKey=()=>name;
   return {material, ready, update(z:number, metersPerTile:number, scrollMaps=true) {
-    travel.value=z%100000;
-    if (scrollMaps) for (const key of ['map','normalMap','roughnessMap'] as const) material[key]!.offset.y=-(z/metersPerTile)%1;
+    travel.value=sand?z%100000:roadTextureEpoch(z);
+    if (sand && scrollMaps) for (const key of ['map','normalMap','roughnessMap'] as const) material[key]!.offset.y=-(z/metersPerTile)%1;
   }};
 }
